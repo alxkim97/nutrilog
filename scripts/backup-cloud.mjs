@@ -46,7 +46,7 @@ for (const t of TABLES) {
   const profiles = [...new Set(out.tables[t].map(r => r.profile_id ?? 'shared'))].join(', ')
   console.log(`${t.padEnd(24)} ${String(out.tables[t].length).padStart(5)} rows  [${profiles}]`)
 }
-await supa.auth.signOut()
+await supa.auth.signOut({ scope: 'local' })
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'nutrilog-backups')
 mkdirSync(dir, { recursive: true })

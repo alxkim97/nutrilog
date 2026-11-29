@@ -48,7 +48,7 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
-  await supa.auth.signOut()
+  await supa.auth.signOut({ scope: 'local' })
 }
 
 /* ── Profiles + settings ── */

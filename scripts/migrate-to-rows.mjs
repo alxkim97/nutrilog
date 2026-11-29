@@ -113,7 +113,7 @@ for (const tname of ['nutrilog_settings', 'nutrilog_recipes', 'nutrilog_template
 /* ── write ── */
 
 if (!APPLY) {
-  await supa.auth.signOut()
+  await supa.auth.signOut({ scope: 'local' })
   console.log('\nDry run finished — nothing was written. Send this output to Claude before running with --apply.')
   process.exit(0)
 }
@@ -122,7 +122,7 @@ const existing = { entries: await countRows(supa, 'nutrilog_entries', uid), food
 if ((existing.entries || existing.foods) && !REPLACE) {
   console.error(`\nStopped: the new tables already hold ${existing.entries} entries and ${existing.foods} foods for your account.`)
   console.error('Run with --apply --replace to empty them and copy again.')
-  await supa.auth.signOut()
+  await supa.auth.signOut({ scope: 'local' })
   process.exit(1)
 }
 
@@ -134,7 +134,7 @@ writeFileSync(file, JSON.stringify({ exportedAt: new Date().toISOString(), userI
 console.log(`\nBackup saved: ${file}`)
 
 const answer = await ask(`Copy ${entryRows.length} entries and ${foodRows.length} foods${REPLACE ? ' (emptying the new tables first)' : ''}? Type yes: `)
-if (answer.toLowerCase() !== 'yes') { console.log('Cancelled — nothing written.'); await supa.auth.signOut(); process.exit(0) }
+if (answer.toLowerCase() !== 'yes') { console.log('Cancelled — nothing written.'); await supa.auth.signOut({ scope: 'local' }); process.exit(0) }
 
 if (REPLACE) {
   for (const tname of ['nutrilog_entries', 'nutrilog_foods']) {
@@ -146,7 +146,7 @@ await insertAll(supa, 'nutrilog_foods', foodRows)
 await insertAll(supa, 'nutrilog_entries', entryRows)
 
 const after = { entries: await countRows(supa, 'nutrilog_entries', uid), foods: await countRows(supa, 'nutrilog_foods', uid) }
-await supa.auth.signOut()
+await supa.auth.signOut({ scope: 'local' })
 const ok = after.entries === entryRows.length && after.foods === foodRows.length
 console.log(`\nNew tables now hold ${after.entries} entries and ${after.foods} foods — ${ok ? 'matches what was copied.' : 'DOES NOT MATCH; tell Claude.'}`)
 process.exit(ok ? 0 : 1)

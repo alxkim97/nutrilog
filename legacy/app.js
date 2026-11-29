@@ -150,7 +150,7 @@ async function changePassword(){
 
 async function signOutFromApp(){
   if(!supa)return;
-  await supa.auth.signOut();
+  await supa.auth.signOut({ scope: 'local' });
   _supaUser=null; _syncEnabled=false;
   setSyncBadge('offline','Not synced');
   updateAccountSection();

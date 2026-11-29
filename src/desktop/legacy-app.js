@@ -132,6 +132,7 @@ async function changePassword(){
 }
 
 async function signOutFromApp(){
+  if(window.NutriCloud.hasPending&&!confirm('Some changes haven\'t reached the cloud yet. Signing out (it reloads the app) will lose them.\n\nSign out anyway?'))return;
   await window.NutriCloud.signOut();
   location.reload();
 }
@@ -400,6 +401,66 @@ async function ensureSupaSession(){
   return false;
 }
 
+/* ── Lost login ──
+   Another app or device signing this account out (or a refresh token that
+   stopped working) leaves the window without a session, and every save is then
+   refused. Notice it (after a failed save, every minute, and when the window
+   comes back) and ask for the password right here. No reload, so changes still
+   waiting to save are kept and sent straight after signing in. */
+let _reauthOpen=false;
+async function checkSignedIn(){
+  if(!_syncEnabled||!window.NutriCloud.user)return false;
+  if(_reauthOpen)return true;
+  let session=null;
+  try{({data:{session}}=await supa.auth.getSession());}catch{return false;} // offline is not a lost login
+  if(session?.user)return false;
+  showReauth();
+  return true;
+}
+function showReauth(){
+  if(_reauthOpen)return;
+  _reauthOpen=true;
+  setSyncBadge('error','Signed out — sign in to save');
+  const email=window.NutriCloud.user?.email||'';
+  const wrap=document.createElement('div');
+  wrap.id='reauthOverlay';
+  wrap.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);padding:24px;';
+  wrap.innerHTML=`
+    <div style="width:100%;max-width:380px;background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:24px;color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.4)">
+      <div style="font-size:18px;font-weight:700;margin-bottom:6px">You've been signed out</div>
+      <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:16px">Another app or device signed this account out. ${window.NutriCloud.hasPending?'<b style="color:var(--text)">Your unsaved changes are kept</b> and will save as soon as you sign in.':'Sign in again to keep saving.'}</div>
+      <label style="font-size:12px;color:var(--text2)">Email</label>
+      <input id="reauthEmail" type="email" readonly style="width:100%;margin:6px 0 12px;opacity:.75">
+      <label style="font-size:12px;color:var(--text2)">Password</label>
+      <input id="reauthPass" type="password" autocomplete="current-password" style="width:100%;margin:6px 0 8px">
+      <div id="reauthErr" style="min-height:18px;font-size:12px;color:var(--red);margin-bottom:8px"></div>
+      <button id="reauthBtn" type="button" class="btn btn-accent" style="width:100%;justify-content:center">Sign in and save</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector('#reauthEmail').value=email;
+  const pass=wrap.querySelector('#reauthPass'),btn=wrap.querySelector('#reauthBtn'),err=wrap.querySelector('#reauthErr');
+  pass.focus();
+  pass.onkeydown=e=>{if(e.key==='Enter')btn.click();};
+  btn.onclick=async()=>{
+    if(!pass.value){err.textContent='Enter your password.';return;}
+    btn.disabled=true;btn.textContent='Signing in…';err.textContent='';
+    const {data,error}=await supa.auth.signInWithPassword({email,password:pass.value});
+    if(error||data?.user?.id!==window.NutriCloud.user.id){
+      if(!error)await supa.auth.signOut({scope:'local'}); // never send this account's changes into another one
+      err.textContent=error?.message||'That is a different account.';
+      btn.disabled=false;btn.textContent='Sign in and save';return;
+    }
+    _supaUser=data.user;
+    wrap.remove();_reauthOpen=false;
+    setSyncBadge('syncing','Saving…');
+    const ok=await window.NutriCloud.retryPending();
+    if(ok){_lastSyncedAt=new Date();setSyncBadge('online',syncName());toast('Signed in — everything is saved','ok');}
+    else{setSyncBadge('error','Not saved — retrying');toast('Signed in, but saving still failed — it will retry','err');}
+  };
+}
+setInterval(()=>{checkSignedIn();},60*1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkSignedIn();});
+
 /* The old per-table push/pull helpers. Store.set now writes to the cloud itself
    (window.NutriCloud), so these are kept only for their call sites: the ones
    that touch *today* route through Store so the day being logged stays right. */
@@ -492,6 +553,7 @@ const Store = {
     }catch(e){
       console.warn('Cloud save failed',key,e);
       appendSyncLog({type:'push_fail',table:key,error:e?.message||String(e),at:new Date().toISOString()});
+      if(await checkSignedIn())return; // login gone: the sign-in prompt is showing instead
       setSyncBadge('error','Not saved — retrying');
       toast('⚠️ Couldn\'t save to the cloud — it will retry when you\'re back online','err');
     }

@@ -2,13 +2,19 @@
 
 ## Where things stand (read first)
 - **v2.18.0 (Claude access)**: live. Desktop release published 2026-11-28.
-- Helper not connected yet / no `.nutrilog-session.json` on this PC. User: Settings → Claude access (on `alex`) → helper email, then `node scripts/save-session.mjs`.
-- **v2.19.0 Photo inbox: built + committed 2026-11-28, NOT pushed, NOT released.** Next:
+- Helper connected (`alera.gamez+claude@…`, profile `alex`); `.nutrilog-session.json` saved on this PC 2026-11-28.
+- **v2.19.0 Photo inbox: pushed (phone live) 2026-11-28; tested: camera upload OK (time_source `file`), Claude logged + marked it. Gallery EXIF still untested. Desktop release pending (do it as v2.19.1).** Steps:
   1. User runs SUPABASE-SETUP.md "2026-11-28 — Photo inbox" SQL (table, guard trigger, realtime, private bucket, storage policies).
   2. Push (Vercel) → test on the real iPhone: camera + gallery, multiple photos, check the "Taken … · from photo" source (does Safari keep EXIF from the gallery?), dismiss/restore/delete, realtime when Claude marks logged.
   3. `npm run release` only after that (desktop has no inbox UI yet; release is just to keep versions aligned).
 - Files: `src/exif.js` (EXIF time, tested in `test/exif.test.mjs`), `src/photos.js` (compress, upload, fetch w/ signed URLs, purge expired on open, realtime on its own channel), `src/views/photoInbox.js` (Today section + sheets). Helper: `photos` / `mark-photo` in `scripts/nutrilog-claude.mjs`.
 - Additions to the spec: `time_source` also `manual` (time edited by the user); helper can't see `dismissed` photos; a guard trigger lets the helper change only `status` (pending/logged) + `entry_ids`.
+
+## Logins: never sign out globally (v2.19.1, 2026-11-29)
+- NutriLog, Coin, Iron Log, Ledger and the condo app share ONE Supabase project and login. supabase-js `signOut()` defaults to scope **global** = logs that account out of every app/device. That caused repeated silent desktop logouts (saves refused with RLS errors while the UI still said "Signed in"); also the scripts (backup-cloud, migrate, add-fish-chip, save-session) signed the main account out everywhere when they finished.
+- Fixed: every `signOut` in all five repos is `signOut({ scope: 'local' })`. Keep it that way in new code.
+- Desktop now notices a lost login (after a failed save, every minute, on focus) and shows a password prompt that signs back in WITHOUT reloading, then sends the pending saves. Refuses a different account. Sign Out warns if changes are still unsaved (it reloads → they'd be lost).
+- Data recovered 2026-11-29 by the helper: 5 dinner entries on 29 Nov and Aro Fish Chip on 28 Nov (time approx. 13:20).
 
 ## Photo inbox — spec (agreed 2026-11-28, built in v2.19.0)
 Goal: quick food photos (camera OR gallery) saved for max 7 days, so Claude can later estimate and log them instead of them rotting unlogged in the phone gallery.

@@ -40,7 +40,7 @@ for (const table of ['nutrilog_entries', 'nutrilog_foods', 'nutrilog_settings'])
   const { data: own, error: e } = await supa.from(table).select('user_id').eq('user_id', uid).limit(1)
   if (e) { console.error(`${table}: ${e.message}`); process.exit(1) }
   if (own.length) {
-    await supa.auth.signOut()
+    await supa.auth.signOut({ scope: 'local' })
     console.error(`${data.user.email} has its own NutriLog data — that looks like your main account. Not saved.`)
     console.error('Sign in with the separate helper account instead (Settings → Claude access).')
     process.exit(1)

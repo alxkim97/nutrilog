@@ -41,4 +41,4 @@ delete entry._uses
 const { error: eErr } = await supa.from('nutrilog_entries').insert(entryToRow(entry, { profileId, date }))
 if (eErr) { console.error('Entry not logged:', eErr.message); process.exit(1) }
 console.log(`Logged ${PIECES} pieces on ${date} at ${time} (${cat}): ${entry.kcal} kcal, ${entry.protein} P, ${entry.fat} F, ${entry.carbs} C.`)
-await supa.auth.signOut()
+await supa.auth.signOut({ scope: 'local' })

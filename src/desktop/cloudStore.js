@@ -491,7 +491,7 @@ export const NutriCloud = {
 
   async signOut() {
     if (channel) supa.removeChannel(channel)
-    await supa.auth.signOut()
+    await supa.auth.signOut({ scope: 'local' })
     try { Object.keys(localStorage).filter(k => k.startsWith('nutrilog_cache_')).forEach(k => localStorage.removeItem(k)) } catch { /* nothing cached */ }
   },
 }
