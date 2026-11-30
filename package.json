@@ -12,6 +12,7 @@
     "electron:build": "vite build && set CSC_IDENTITY_AUTO_DISCOVERY=false && electron-builder --win --x64",
     "release": "npm run electron:build && node scripts/publish-release.mjs",
     "backup:cloud": "node scripts/backup-cloud.mjs",
+    "check:sync": "node scripts/check-sync.mjs",
     "migrate:rows": "node scripts/migrate-to-rows.mjs",
     "test": "node --test test/*.test.mjs"
   },
