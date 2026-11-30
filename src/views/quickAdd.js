@@ -9,13 +9,16 @@ import { todayStr, nowTime, round1, toast, escapeHtml, fmtNum } from '../helpers
 const DQ_KEYS = ['sugar', 'addedSugar', 'satFat']
 const isNum = v => typeof v === 'number' && isFinite(v)
 
-export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLoggedStay }) {
+// Also used inside a sheet (Photo inbox → Log food): then `date`/`time`/
+// `category` start from the photo, `notes` is stamped on each entry, `onLogged`
+// gets every saved entry, and `inSheet` drops the page header (the sheet has its own).
+export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLoggedStay, date: fixedDate, time: startTime, category: startCategory, notes: entryNotes = '', inSheet = false, onLogged }) {
   let mode = 'search' // 'search' | 'custom'
   let query = ''
   let picked = null
   let amount = 1
-  let category = guessCategory()
-  let time = nowTime()
+  let category = startCategory || guessCategory()
+  let time = startTime || nowTime()
   const custom = { name: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '' }
 
   function scaled() {
@@ -33,7 +36,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
 
   function draw() {
     container.innerHTML = `
-      <header class="top-bar"><h1>Log food</h1></header>
+      ${inSheet ? '' : '<header class="top-bar"><h1>Log food</h1></header>'}
       <div class="segmented" id="modeToggle" role="tablist">
         <button type="button" role="tab" data-mode="search" aria-selected="${mode === 'search'}" class="${mode === 'search' ? 'active' : ''}">${icon('search', 15)} Library</button>
         <button type="button" role="tab" data-mode="custom" aria-selected="${mode === 'custom'}" class="${mode === 'custom' ? 'active' : ''}">${icon('pen', 15)} Custom</button>
@@ -168,7 +171,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
   }
 
   async function save(stay) {
-    const date = todayStr()
+    const date = fixedDate || todayStr()
     let entry
     if (mode === 'search') {
       if (!picked) { toast('Search and pick a food first'); return }
@@ -179,7 +182,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
       const base = { kcal: picked.kcal, protein: picked.protein, carbs: picked.carbs, fat: picked.fat, fiber: picked.fiber || 0, serving: picked.serving }
       DQ_KEYS.forEach(k => { if (isNum(picked[k])) base[k] = picked[k] })
       if (picked.nEst && DQ_KEYS.some(k => isNum(picked[k]))) { s.nEst = true; base.nEst = true }
-      entry = { cat: category, date, time, name: picked.name, unit: picked.unit || 'serving', serving: amt, ...s, notes: '', _base: base }
+      entry = { cat: category, date, time, name: picked.name, unit: picked.unit || 'serving', serving: amt, ...s, notes: entryNotes, _base: base }
     } else {
       if (!custom.name.trim()) { toast('Enter a food name'); return }
       // Empty means missing; an explicit 0 (black coffee) is a real value.
@@ -191,7 +194,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
         fat: parseFloat(custom.fat) || 0,
         fiber: parseFloat(custom.fiber) || 0,
       }
-      entry = { cat: category, date, time, name: custom.name.trim(), unit: 'serving', serving: 1, ...macros, notes: '', _base: { ...macros, serving: 1 } }
+      entry = { cat: category, date, time, name: custom.name.trim(), unit: 'serving', serving: 1, ...macros, notes: entryNotes, _base: { ...macros, serving: 1 } }
     }
 
     const saveBtn = container.querySelector('#saveBtn')
@@ -202,7 +205,8 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
     stayBtn.disabled = true
     btn.textContent = 'Saving…'
     try {
-      await logEntry(profile.id, date, entry)
+      const saved = await logEntry(profile.id, date, entry)
+      await onLogged?.(saved)
       // A custom food goes into the shared library too, so search finds it next time.
       if (mode === 'custom') {
         addToFoodLibrary({ name: entry.name, serving: 1, unit: 'serving', kcal: entry.kcal, protein: entry.protein, fat: entry.fat, carbs: entry.carbs, fiber: entry.fiber })

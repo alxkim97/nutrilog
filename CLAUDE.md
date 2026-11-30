@@ -1,6 +1,13 @@
-# NutriLog — handoff (updated 2026-11-28)
+# NutriLog — handoff (updated 2026-11-30)
 
 ## Where things stand (read first)
+- **v2.20.0 (2026-11-30), phone + desktop:**
+  - Sheets freeze the page behind them (`src/scrollLock.js`: a MutationObserver pins `<body>` while any `.sheet-overlay`/`.confirm-overlay` is open; pull-to-refresh and the live-update re-render skip while one is open).
+  - Edit sheet has an **Amount** field; macros (and sugar/sat fat) rescale from `_base` (same `{serving, kcal, …}` shape as desktop). Hand-typed macros become the new `_base`.
+  - Photo inbox → **Log food from this photo**: the Quick Add form in a sheet (`renderQuickAdd(..., { inSheet, date, time, category, notes, onLogged })`), dated at `taken_at`, notes "from photo"; each saved entry is appended to the photo's `entry_ids` and the photo is set `logged`.
+  - **Claude banner** (like Coin) on every phone screen and at the top of desktop `#main` while an editing window is open, with Stop + Activity. **Claude activity page**: phone view `claudeLog` (from banner / Settings card), desktop sidebar "Claude activity" (`#page-claude`, injected by `src/desktop/mount.js`). Grouped by day, filters, Undo, 50 per page. All in `src/claudeAccess.js`.
+  - Untested on the real iPhone at release: background freeze (iOS), photo → log save.
+- **Sync (v2.17.0) confirmed 2026-11-30:** `npm run backup:cloud` + `npm run check:sync` (read-only, `scripts/check-sync.mjs`): 0 double-writes, no old-table writes, 100 entries 21–30 Nov. Parents have logged nothing since 21 Nov, so their side is still untested. No *edits* were seen in that window; if an edit later doesn't stick, look there first.
 - **v2.18.0 (Claude access)**: live. Desktop release published 2026-11-28.
 - Helper connected (`alera.gamez+claude@…`, profile `alex`); `.nutrilog-session.json` saved on this PC 2026-11-28.
 - **v2.19.0 Photo inbox: pushed (phone live) 2026-11-28; tested: camera upload OK (time_source `file`), Claude logged + marked it. Gallery EXIF still untested. Desktop release pending (do it as v2.19.1).** Steps:
@@ -35,7 +42,7 @@ Personal macro tracker: Electron 44 + Vite 8 + vanilla JS desktop app, plus a ph
 - Sync rebuilt: one Supabase row per entry (`nutrilog_entries`) and per food (`nutrilog_foods`), uuid ids, `extra` jsonb for extra fields, realtime updates. Old per-day JSON blobs are no longer written by v2.17.0.
 - Migration done and verified: 4,073 entries + 420 foods. Backups are in `../nutrilog-backups/` (outside the repo).
 - Desktop release: https://github.com/alxkim97/nutrilog/releases/tag/v2.17.0 (an installed app updates itself on open). Phone: Vercel auto-deploys from `main`.
-- **Not yet confirmed:** an end-to-end check on real devices (log on phone → appears on desktop, delete → disappears). The parents' PC still runs the old version until the app is opened; until then it writes only to the old tables.
+- **Confirmed 2026-11-30** with `npm run check:sync` (see top). Re-run it any time duplicates or missing entries are suspected.
 
 ## How the data layer works (don't re-break this)
 - `src/rowsShape.js`: entry/food <-> row conversion, id assignment, diffs. Tested in `test/` (`npm test`, 16 tests).
@@ -56,7 +63,7 @@ Personal macro tracker: Electron 44 + Vite 8 + vanilla JS desktop app, plus a ph
 `npm test` -> commit + push (Vercel) -> `npm run release` (needs `gh` logged in; installed 2026-11-21 via winget, so open a new terminal). Version lives in `package.json`.
 
 ## Next steps (agreed order)
-1. Verify v2.17.0 on real devices (see above); watch for duplicate/missing entries for a day or two.
+1. ~~Verify v2.17.0 sync~~ — confirmed 2026-11-30 (see top). Still to see: a parent device logging after its update.
 2. **Phase C cleanup:** dead stubs in `src/desktop/legacy-app.js` (~lines 406-426: `sbGet`/`sbSet`, `touchHistDate`, `history_meta`), the "Open Local Data Folder" menu item (the eggs folder still lives there), root `main.js` + `preload.js` (the app uses `main.cjs`/`preload.cjs`), the MODULE_TYPELESS_PACKAGE_JSON warning (add `"type": "module"`? check electron build first), archive old AppData JSON files. Optional: delete leftover profiles `alex_1`, `alex_kim`, `me`.
 3. **Food database filter + reorganise (like Vetted):** column sort, show/hide/reorder columns, per-column filters/chips, group by type, saved layout.
 4. **Recipes with yield:** build a food from ingredients + servings, show with the Thai/English "Nutrition information" label in the current Aura style. Re-add "Homemade Muesli Mix" (1 kg Aro muesli + 7 tbsp rice bran oil + 7 tbsp honey, 1 tbsp = 32 kcal ~ 8 g) — it never reached the cloud library.

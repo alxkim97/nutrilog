@@ -1,4 +1,5 @@
 import { icon } from './icons.js'
+import { isOverlayOpen } from './scrollLock.js'
 
 // Phone pull-to-refresh: a home-screen app has no browser refresh gesture, so
 // this is how entries logged on another device show up without a relaunch.
@@ -24,7 +25,7 @@ export function setupPullToRefresh({ onRefresh, isEnabled }) {
 
   document.addEventListener('touchstart', (e) => {
     if (busy || e.touches.length !== 1 || window.scrollY > 0 || !isEnabled()) return
-    if (document.querySelector('.confirm-overlay')) return
+    if (isOverlayOpen()) return // the page is pinned under a sheet: scrollY reads 0
     startY = e.touches[0].clientY
   }, { passive: true })
 

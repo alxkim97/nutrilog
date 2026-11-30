@@ -472,7 +472,7 @@ label { font-size: 13px; color: var(--text2); font-weight: 600; display: block; 
   background: var(--surface); border: 1px solid var(--border); border-bottom: none;
   border-radius: 20px 20px 0 0;
   padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
-  width: 100%; max-width: 480px; max-height: 86vh; overflow-y: auto;
+  width: 100%; max-width: 480px; max-height: 86vh; overflow-y: auto; overscroll-behavior: contain;
   box-shadow: var(--sh);
   animation: sheetSlideUp .22s cubic-bezier(.22, .8, .3, 1);
 }
@@ -524,3 +524,10 @@ label { font-size: 13px; color: var(--text2); font-weight: 600; display: block; 
 .sheet-actions .btn.secondary { flex: 0 1 auto; }
 /* a confirm opened from a sheet must sit above it */
 .sheet-overlay ~ .confirm-overlay { z-index: 230; }
+
+/* Log food inside a sheet (Photo inbox → Log food) */
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.sheet-head h2 { margin: 0; }
+.photo-log-head { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+.photo-log-head img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; flex: 0 0 auto; }
+.photo-log-head .hint { margin: 0; }

@@ -1,6 +1,21 @@
 import { MEAL_CATEGORIES } from '../categories.js'
 import { icon } from '../icons.js'
-import { escapeHtml, toast } from '../helpers.js'
+import { escapeHtml, toast, round1 } from '../helpers.js'
+
+const MACRO_KEYS = ['kcal', 'protein', 'carbs', 'fat', 'fiber']
+const DQ_KEYS = ['sugar', 'addedSugar', 'satFat']
+const isNum = v => typeof v === 'number' && isFinite(v)
+
+// What one `serving` of this entry contains: the stored per-serving base when
+// the entry has one (logged from the library), else the entry's own values at
+// its current amount. Changing the amount scales everything from this.
+function baseOf(entry) {
+  const b = entry._base
+  if (b && Number(b.serving) > 0) return { ...b, serving: Number(b.serving) }
+  const base = { serving: Number(entry.serving) > 0 ? Number(entry.serving) : 1 }
+  for (const k of [...MACRO_KEYS, ...DQ_KEYS]) if (isNum(Number(entry[k])) && entry[k] !== '' && entry[k] != null) base[k] = Number(entry[k])
+  return base
+}
 
 // A bottom sheet for editing one already-logged entry — opened from a
 // swiped row's Edit button. Mirrors Quick Add's custom-entry fields
@@ -9,6 +24,10 @@ import { escapeHtml, toast } from '../helpers.js'
 export function openEditSheet(entry, { onSave }) {
   let category = entry.cat || 'snack'
   let time = entry.time || ''
+  const base = baseOf(entry)
+  const startAmount = Number(entry.serving) > 0 ? Number(entry.serving) : base.serving
+  let amount = String(startAmount)
+  let amountChanged = false
   const fields = {
     name: entry.name || '',
     kcal: entry.kcal ?? '',
@@ -25,6 +44,8 @@ export function openEditSheet(entry, { onSave }) {
       <h2>Edit entry</h2>
       <label for="eName">Food name</label>
       <input id="eName" type="text" value="${escapeHtml(fields.name)}" />
+      <label for="eAmount">Amount <span class="opt">${escapeHtml(entry.unit || 'serving')} · macros follow</span></label>
+      <input id="eAmount" type="number" inputmode="decimal" min="0" step="any" value="${escapeHtml(amount)}" />
       <div class="field-row">
         <div><label for="eKcal">Calories</label><input id="eKcal" type="number" inputmode="decimal" value="${escapeHtml(String(fields.kcal))}" /></div>
         <div><label for="eProtein">Protein</label><input id="eProtein" type="number" inputmode="decimal" value="${escapeHtml(String(fields.protein))}" /></div>
@@ -52,6 +73,21 @@ export function openEditSheet(entry, { onSave }) {
   const bind = (id, key) => { overlay.querySelector(id).oninput = e => { fields[key] = e.target.value } }
   bind('#eName', 'name'); bind('#eKcal', 'kcal'); bind('#eProtein', 'protein')
   bind('#eCarbs', 'carbs'); bind('#eFat', 'fat'); bind('#eFiber', 'fiber')
+  // Amount → rescale the macro fields from the per-serving base. Typing a macro
+  // afterwards still overrides it, as before.
+  overlay.querySelector('#eAmount').oninput = e => {
+    amount = e.target.value
+    const amt = Number(amount)
+    if (!(amt > 0)) return
+    amountChanged = amt !== startAmount
+    const scale = amt / base.serving
+    const ids = { kcal: '#eKcal', protein: '#eProtein', carbs: '#eCarbs', fat: '#eFat', fiber: '#eFiber' }
+    for (const k of MACRO_KEYS) {
+      if (!isNum(base[k])) continue
+      fields[k] = String(round1(base[k] * scale))
+      overlay.querySelector(ids[k]).value = fields[k]
+    }
+  }
   overlay.querySelector('#eTime').oninput = e => { time = e.target.value }
   overlay.querySelectorAll('#eCatGrid .cat-chip').forEach(chip => {
     chip.onclick = () => {
@@ -68,6 +104,8 @@ export function openEditSheet(entry, { onSave }) {
     const name = fields.name.trim()
     if (!name) { toast('Enter a food name'); overlay.querySelector('#eName').focus(); return }
     if (String(fields.kcal).trim() === '') { toast('Enter calories (0 is fine)'); return }
+    const amt = Number(amount)
+    if (!(amt > 0)) { toast('Enter a valid amount'); overlay.querySelector('#eAmount').focus(); return }
     const updated = {
       ...entry,
       cat: category,
@@ -78,6 +116,18 @@ export function openEditSheet(entry, { onSave }) {
       carbs: parseFloat(fields.carbs) || 0,
       fat: parseFloat(fields.fat) || 0,
       fiber: parseFloat(fields.fiber) || 0,
+      serving: amt,
+    }
+    // Sugar / sat fat aren't on this form: scale them with the amount too.
+    if (amountChanged) for (const k of DQ_KEYS) if (isNum(base[k])) updated[k] = round1(base[k] * amt / base.serving)
+    // Macros typed by hand (not what the amount gives) become the new base, so
+    // a later amount change scales the corrected numbers instead of undoing them.
+    const expected = k => round1(base[k] * amt / base.serving)
+    const overridden = MACRO_KEYS.some(k => isNum(base[k]) ? Math.abs(expected(k) - updated[k]) > 0.05 : updated[k] !== 0)
+    if (overridden && entry._base) {
+      updated._base = { serving: amt }
+      for (const k of MACRO_KEYS) updated._base[k] = updated[k]
+      for (const k of DQ_KEYS) if (isNum(updated[k])) updated._base[k] = updated[k]
     }
     const btn = overlay.querySelector('#eSave')
     btn.disabled = true

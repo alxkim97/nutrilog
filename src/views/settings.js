@@ -6,7 +6,7 @@ import { VARIANTS, getTheme, getVariant } from '../theme.js'
 import { MACROS, macroOrder, goalFor } from '../nutrition.js'
 
 export function renderSettings(container, opts) {
-  const { session, profiles, profile, settings, onSwitchProfile, onThemeChange, onSignedOut } = opts
+  const { session, profiles, profile, settings, onSwitchProfile, onThemeChange, onSignedOut, onOpenClaudeLog, onClaudeAccessChanged } = opts
   const theme = getTheme()
   const variant = getVariant()
 
@@ -73,6 +73,7 @@ export function renderSettings(container, opts) {
   })
   renderClaudeAccess(container.querySelector('#claudeAccess'), {
     profileId: profile.id, profileName: profile.name, toast,
+    onOpenLog: onOpenClaudeLog, onChanged: onClaudeAccessChanged,
     confirm: (msg, label) => confirmDialog(msg, label, { danger: label === 'Disconnect' }),
   })
   container.querySelector('#signOutBtn').onclick = async () => {

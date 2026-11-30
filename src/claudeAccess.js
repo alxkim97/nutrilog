@@ -6,21 +6,21 @@
 // Every change the helper makes lands in nutrilog_delegate_log (a trigger),
 // listed here with Undo. Undo runs as you, so it isn't logged again.
 import { supa } from './supabase.js'
-import { escapeHtml } from './helpers.js'
+import { escapeHtml, dateHeaderLabel, todayStr } from './helpers.js'
 
 const TABLES = ['nutrilog_entries', 'nutrilog_foods']
 const NOT_SET_UP = '42P01' // undefined table
 
 /* ── data ── */
 
-async function fetchDelegate() {
+export async function fetchDelegate() {
   const { data, error } = await supa.from('nutrilog_delegates').select('*').order('created_at').limit(1)
   if (error) throw error
   return data[0] || null
 }
 
-async function fetchLog(limit = 30) {
-  const { data, error } = await supa.from('nutrilog_delegate_log').select('*').order('created_at', { ascending: false }).limit(limit)
+async function fetchLog(limit = 30, from = 0) {
+  const { data, error } = await supa.from('nutrilog_delegate_log').select('*').order('created_at', { ascending: false }).range(from, from + limit - 1)
   if (error) throw error
   return data
 }
@@ -63,7 +63,7 @@ async function undoEntry(entry) {
 
 /* ── view ── */
 
-const isOpen = d => !!d?.edit_until && new Date(d.edit_until) > new Date()
+export const isOpen = d => !!d?.edit_until && new Date(d.edit_until) > new Date()
 
 function fmtUntil(iso) {
   const d = new Date(iso)
@@ -107,6 +107,34 @@ const CSS = `
 .ca .mono { font-family: var(--fm); font-size: 12px; }
 .ca-log-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
 .ca-log-row:first-child { border-top: 0; }
+.ca-log-row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ca-log-row > .ca-btn, .ca-log-row > .ca-dim { flex-shrink: 0; }
+.ca-more { margin-top: 10px; }
+
+/* banner: on every screen while Claude can edit (phone + desktop) */
+.ca-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
+.ca-banner[hidden] { display: none; }
+#main > .ca-banner { margin: 0; } /* desktop: #main already spaces its children */
+.ca-banner .ca-dim { display: block; font-size: 12px; }
+.ca-banner-actions { display: flex; gap: 6px; margin-left: auto; }
+.ca-banner button { font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 8px; cursor: pointer; border: none; }
+.ca-banner .ca-banner-log { background: transparent; color: var(--accent); }
+.ca-banner .ca-banner-stop { background: var(--accent); color: var(--on-accent, #fff); }
+
+/* activity page */
+.ca-page { display: flex; flex-direction: column; gap: 14px; }
+.ca-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ca-chip { font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text2); }
+.ca-chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.ca-day { font-size: 12px; font-weight: 700; color: var(--text2); margin: 6px 0 4px; }
+.ca-group { border: 1px solid var(--border); border-radius: 12px; padding: 2px 12px; background: var(--bg3); }
+.ca-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 6px; margin-right: 6px; vertical-align: 1px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.ca-tag.delete { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
+.ca-undone { opacity: .55; }
 `
 
 function injectCss() {
@@ -120,12 +148,12 @@ function injectCss() {
 // opts: profileId, profileName, confirm(message, label) → Promise<bool>, toast(msg)
 export async function renderClaudeAccess(el, opts) {
   injectCss()
-  const { profileId, profileName, confirm, toast } = opts
+  const { profileId, profileName, confirm, toast, onOpenLog, onChanged } = opts
   el.classList.add('ca')
   el.innerHTML = '<div class="ca-dim">Loading…</div>'
   let d, log
   try {
-    ;[d, log] = await Promise.all([fetchDelegate(), fetchLog()])
+    ;[d, log] = await Promise.all([fetchDelegate(), fetchLog(onOpenLog ? 8 : 30)])
   } catch (e) {
     el.innerHTML = e?.code === NOT_SET_UP || /does not exist|schema cache/i.test(e?.message || '')
       ? '<div class="ca-dim">Not set up yet — run the "Claude access" SQL (2026-11-25) from SUPABASE-SETUP.md in Supabase first.</div>'
@@ -135,7 +163,7 @@ export async function renderClaudeAccess(el, opts) {
   const rerender = () => { if (el.isConnected) renderClaudeAccess(el, opts) }
   const run = async (btn, fn, ok) => {
     if (btn) btn.disabled = true
-    try { await fn(); if (ok) toast(ok); rerender() } catch (e) { toast(e?.message || 'Failed'); if (btn) btn.disabled = false }
+    try { await fn(); if (ok) toast(ok); rerender(); onChanged?.() } catch (e) { toast(e?.message || 'Failed'); if (btn) btn.disabled = false }
   }
 
   if (!d) {
@@ -178,7 +206,9 @@ export async function renderClaudeAccess(el, opts) {
       <div class="ca-log-row">
         <div><div>${describe(x)}</div><div class="ca-dim">${new Date(x.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div>
         ${x.undone_at ? '<span class="ca-dim">Undone</span>' : `<button class="ca-btn ca-undo" data-id="${x.id}" type="button">Undo</button>`}
-      </div>`).join('')}</div>` : '<div class="ca-dim">No changes yet.</div>'}`
+      </div>`).join('')}</div>` : '<div class="ca-dim">No changes yet.</div>'}
+    ${onOpenLog ? '<button class="ca-btn ca-more" id="caAll" type="button">See all Claude activity</button>' : ''}`
+  el.querySelector('#caAll')?.addEventListener('click', onOpenLog)
 
   el.querySelector('#caRemove').onclick = async (e) => {
     const btn = e.currentTarget
@@ -201,4 +231,145 @@ export async function renderClaudeAccess(el, opts) {
   el.querySelectorAll('.ca-undo').forEach(btn => {
     btn.onclick = () => run(btn, () => undoEntry(log.find(x => x.id === btn.dataset.id)), 'Undone')
   })
+}
+
+/* ── banner ── */
+
+// One element the host keeps on screen (top of every phone screen, top of the
+// desktop's main area). Visible only while an editing window is open; hides
+// itself the moment it ends. refresh() re-reads the grant.
+export function createClaudeBanner({ onOpenLog, onStopped, toast }) {
+  injectCss()
+  const el = document.createElement('div')
+  el.className = 'ca-banner'
+  el.setAttribute('role', 'status')
+  el.hidden = true
+  let d = null
+  let timer = null
+
+  const draw = () => {
+    clearTimeout(timer)
+    if (!isOpen(d)) { el.hidden = true; el.innerHTML = ''; return }
+    el.hidden = false
+    el.innerHTML = `
+      <span>Claude can edit your entries and foods until <strong>${fmtUntil(d.edit_until)}</strong>${d.edit_note ? `<span class="ca-dim">${escapeHtml(d.edit_note)}</span>` : ''}</span>
+      <span class="ca-banner-actions">
+        ${onOpenLog ? '<button type="button" class="ca-banner-log" data-act="log">Activity</button>' : ''}
+        <button type="button" class="ca-banner-stop" data-act="stop">Stop</button>
+      </span>`
+    timer = setTimeout(draw, Math.min(new Date(d.edit_until) - Date.now() + 1000, 2 ** 31 - 1))
+  }
+
+  el.onclick = async (e) => {
+    const btn = e.target.closest('button')
+    const act = btn?.dataset.act
+    if (act === 'log') onOpenLog()
+    if (act !== 'stop' || !d) return
+    btn.disabled = true
+    try {
+      await updateDelegate(d.delegate_id, { edit_until: null, edit_note: null })
+      d = { ...d, edit_until: null, edit_note: null }
+      draw()
+      toast?.('Claude editing stopped')
+      onStopped?.()
+    } catch (err) {
+      toast?.(err?.message || 'Failed to stop')
+      btn.disabled = false
+    }
+  }
+
+  return {
+    el,
+    async refresh() {
+      try { d = await fetchDelegate() } catch { d = null } // not set up / signed out: no banner
+      draw()
+    },
+    clear() { d = null; draw() },
+  }
+}
+
+/* ── full activity page ── */
+
+const PAGE = 50
+const FILTERS = [['all', 'All'], ['insert', 'Added'], ['update', 'Edited'], ['delete', 'Deleted']]
+const localDay = iso => todayStr(new Date(iso))
+const clock = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+// Every change the helper ever made, newest first, grouped by day, with Undo.
+// opts: toast(msg), onDataChanged() after an Undo (so the host reloads entries)
+export async function renderClaudeLog(el, opts) {
+  injectCss()
+  const { toast, onDataChanged } = opts
+  el.classList.add('ca', 'ca-page')
+  el.innerHTML = '<div class="ca-dim">Loading…</div>'
+  let d
+  let rows = []
+  let done = false
+  let filter = 'all'
+
+  const loadMore = async () => {
+    const next = await fetchLog(PAGE, rows.length)
+    rows = rows.concat(next)
+    done = next.length < PAGE
+  }
+  try {
+    ;[d] = await Promise.all([fetchDelegate(), loadMore()])
+  } catch (e) {
+    el.innerHTML = e?.code === NOT_SET_UP || /does not exist|schema cache/i.test(e?.message || '')
+      ? '<div class="ca-dim">Not set up yet. Run the "Claude access" SQL (2026-11-25) from SUPABASE-SETUP.md in Supabase first.</div>'
+      : `<div class="ca-dim">Couldn't load: ${escapeHtml(e?.message || String(e))}</div>`
+    return
+  }
+
+  const draw = () => {
+    if (!el.isConnected) return
+    const shown = rows.filter(x => filter === 'all' || x.action === filter)
+    const days = []
+    for (const x of shown) {
+      const day = localDay(x.created_at)
+      if (days[days.length - 1]?.day !== day) days.push({ day, items: [] })
+      days[days.length - 1].items.push(x)
+    }
+    const count = a => rows.filter(x => a === 'all' || x.action === a).length
+    const status = !d ? 'No helper connected. Connect one in Settings → Claude access.'
+      : isOpen(d) ? `Editing is <strong>on</strong> until <strong>${fmtUntil(d.edit_until)}</strong>${d.edit_note ? ` · ${escapeHtml(d.edit_note)}` : ''}`
+      : `Editing is off. ${escapeHtml(d.delegate_email)} can read ${escapeHtml(d.profile_id)}'s log but not change it.`
+    el.innerHTML = `
+      <div class="ca-status ${isOpen(d) ? 'on' : ''}">${status}</div>
+      <div class="ca-chips">${FILTERS.map(([id, label]) => `<button type="button" class="ca-chip ${filter === id ? 'active' : ''}" data-f="${id}">${label} ${count(id)}${done ? '' : '+'}</button>`).join('')}</div>
+      ${days.length ? days.map(g => `
+        <div>
+          <div class="ca-day">${escapeHtml(dateHeaderLabel(g.day))}</div>
+          <div class="ca-group">${g.items.map(x => `
+            <div class="ca-log-row ${x.undone_at ? 'ca-undone' : ''}">
+              <div><span class="ca-tag ${x.action}">${clock(x.created_at)}</span>${describe(x)}</div>
+              ${x.undone_at ? '<span class="ca-dim">Undone</span>' : `<button class="ca-btn ca-undo" data-id="${x.id}" type="button">Undo</button>`}
+            </div>`).join('')}</div>
+        </div>`).join('') : `<div class="ca-dim">${rows.length ? 'None of this kind loaded yet.' : 'Claude has not changed anything yet.'}</div>`}
+      ${done ? '' : '<button class="ca-btn" id="caLoadMore" type="button">Load older activity</button>'}`
+
+    el.querySelectorAll('.ca-chip').forEach(b => { b.onclick = () => { filter = b.dataset.f; draw() } })
+    el.querySelector('#caLoadMore')?.addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true
+      try { await loadMore() } catch (err) { toast?.(err?.message || 'Failed to load') }
+      draw()
+    })
+    el.querySelectorAll('.ca-undo').forEach(btn => {
+      btn.onclick = async () => {
+        btn.disabled = true
+        const entry = rows.find(x => x.id === btn.dataset.id)
+        try {
+          await undoEntry(entry)
+          entry.undone_at = new Date().toISOString()
+          toast?.('Undone')
+          draw()
+          onDataChanged?.()
+        } catch (err) {
+          toast?.(err?.message || 'Undo failed')
+          btn.disabled = false
+        }
+      }
+    })
+  }
+  draw()
 }

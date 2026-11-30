@@ -3,6 +3,8 @@
 import { icon } from '../icons.js'
 import { escapeHtml, toast, confirmDialog, dateHeaderLabel, todayStr, nowTime, fmtNum } from '../helpers.js'
 import { photoTime, compressPhoto, uploadPhoto, updatePhoto, deletePhoto } from '../photos.js'
+import { renderQuickAdd } from './quickAdd.js'
+import { guessCategory } from '../categories.js'
 
 const SOURCE_LABEL = { exif: 'from photo', file: 'from file date', upload: 'upload time', manual: 'set by you' }
 const STATUS_LABEL = { pending: 'Waiting', logged: 'Logged', dismissed: 'Dismissed' }
@@ -36,10 +38,10 @@ export function photoInboxHtml(photos, { offline }) {
     : `<p class="hint photo-hint">Snap a meal now; Claude can estimate and log it later. Photos are kept for 7 days.</p>`}`
 }
 
-export function bindPhotoInbox(container, { profile, photos, entriesById, onChanged }) {
+export function bindPhotoInbox(container, { profile, photos, entriesById, foodLibrary = [], offline, onChanged }) {
   container.querySelector('#photoAdd')?.addEventListener('click', () => pickPhotos(profile, onChanged))
   container.querySelectorAll('#photoStrip .photo-tile').forEach(tile => {
-    tile.onclick = () => openPhotoSheet(photos[Number(tile.dataset.i)], { entriesById, onChanged })
+    tile.onclick = () => openPhotoSheet(photos[Number(tile.dataset.i)], { profile, entriesById, foodLibrary, offline, onChanged })
   })
 }
 
@@ -140,7 +142,7 @@ function setupHint(e) {
 
 /* ── one photo ── */
 
-function openPhotoSheet(photo, { entriesById, onChanged }) {
+function openPhotoSheet(photo, { profile, entriesById, foodLibrary, offline, onChanged }) {
   const taken = new Date(photo.taken_at)
   const linked = (photo.entry_ids || []).map(id => entriesById.get(id)).filter(Boolean)
   const missing = (photo.entry_ids || []).length - linked.length
@@ -169,6 +171,8 @@ function openPhotoSheet(photo, { entriesById, onChanged }) {
       <input id="phTime" type="datetime-local" value="${toLocalInput(taken)}" />
       <label for="phNote">Note <span class="opt">optional</span></label>
       <input id="phNote" type="text" value="${escapeHtml(photo.note || '')}" placeholder="e.g. ate half" />
+      ${photo.status !== 'dismissed' ? `
+        <button class="btn" id="phLog" type="button" ${offline ? 'disabled' : ''}>${icon('plus', 18)} ${linked.length ? 'Log more food from this photo' : 'Log food from this photo'}</button>` : ''}
       <div class="sheet-actions">
         <button class="btn secondary" id="phDelete" type="button">${icon('trash', 16)} Delete</button>
         ${photo.status === 'dismissed'
@@ -195,10 +199,57 @@ function openPhotoSheet(photo, { entriesById, onChanged }) {
     if (!Object.keys(patch).length) { close(); return }
     run(() => updatePhoto(photo.id, patch), 'Saved')
   }
+  overlay.querySelector('#phLog')?.addEventListener('click', () => {
+    close()
+    openPhotoLogSheet(photo, { profile, foodLibrary, onChanged })
+  })
   overlay.querySelector('#phDismiss')?.addEventListener('click', () => run(() => updatePhoto(photo.id, { status: 'dismissed' }), 'Dismissed'))
   overlay.querySelector('#phRestore')?.addEventListener('click', () => run(() => updatePhoto(photo.id, { status: 'pending' }), 'Back in the inbox'))
   overlay.querySelector('#phDelete').onclick = async () => {
     if (!(await confirmDialog('Delete this photo? Entries logged from it stay.'))) return
     run(() => deletePhoto(photo), 'Photo deleted')
   }
+}
+
+/* ── logging food from one photo ── */
+
+// The normal Log form in a sheet, dated at the photo's "taken" time. Each entry
+// saved is linked to the photo and the photo is marked logged, the same record
+// Claude's helper leaves (mark-photo <id> logged <entry ids>).
+function openPhotoLogSheet(photo, { profile, foodLibrary, onChanged }) {
+  const taken = new Date(photo.taken_at)
+  const entryIds = [...(photo.entry_ids || [])]
+  let loggedAny = false
+
+  const overlay = document.createElement('div')
+  overlay.className = 'sheet-overlay'
+  overlay.innerHTML = `
+    <div class="sheet-box" role="dialog" aria-modal="true" aria-label="Log food from photo">
+      <div class="sheet-head"><h2>Log food from photo</h2><button id="plClose" type="button" class="icon-btn" aria-label="Close">${icon('x', 18)}</button></div>
+      <div class="photo-log-head">
+        ${photo.url ? `<img src="${escapeHtml(photo.url)}" alt="" />` : ''}
+        <p class="hint">Taken ${escapeHtml(whenLabel(taken))}, so entries are logged then${photo.note ? `<br>Note: ${escapeHtml(photo.note)}` : ''}</p>
+      </div>
+      <div id="photoLogForm"></div>
+    </div>`
+  document.body.appendChild(overlay)
+
+  const close = () => { overlay.remove(); if (loggedAny) onChanged() }
+  overlay.onclick = e => { if (e.target === overlay) close() }
+  overlay.querySelector('#plClose').onclick = close
+
+  renderQuickAdd(overlay.querySelector('#photoLogForm'), {
+    profile, foodLibrary,
+    inSheet: true,
+    date: todayStr(taken), time: nowTime(taken), category: guessCategory(taken),
+    notes: 'from photo',
+    onLogged: async (saved) => {
+      loggedAny = true
+      if (!saved?.id) return
+      entryIds.push(saved.id)
+      // The entry is already saved; a failed link only leaves the photo "Waiting".
+      try { await updatePhoto(photo.id, { status: 'logged', entry_ids: entryIds }) } catch (e) { console.warn('Photo not marked logged:', e) }
+    },
+    onSaved: close,
+  })
 }

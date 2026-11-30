@@ -11,9 +11,11 @@ import { toast, todayStr } from './helpers.js'
 import { applyTheme, applyThemeFromSettings, setTheme, setVariant } from './theme.js'
 import { cacheLoad, cacheGet, cacheClearAll } from './cache.js'
 import { setupPullToRefresh } from './pullToRefresh.js'
+import { setupScrollLock, isOverlayOpen } from './scrollLock.js'
 import { fetchPhotos, purgeExpiredPhotos, subscribePhotos } from './photos.js'
 import { isDesktopView, onDesktopViewChange } from './platform.js'
 import { initUpdateReload } from './swUpdate.js'
+import { createClaudeBanner, renderClaudeLog } from './claudeAccess.js'
 
 applyTheme()
 
@@ -42,6 +44,10 @@ const state = {
   loadedDate: null,
 }
 
+// While Claude may edit, a banner sits on top of every screen (never a silent
+// window). One element, re-attached on each render.
+const claudeBanner = createClaudeBanner({ onOpenLog: () => setView('claudeLog'), toast })
+
 const currentProfile = () => state.profiles.find(p => p.id === state.profileId) || { id: state.profileId, name: state.profileId || '' }
 const currentSettings = () => state.settingsByProfile[state.profileId] || {}
 
@@ -64,6 +70,7 @@ async function loadProfileData() {
   state.photos = photos
   state.loadedAt = Date.now()
   state.loadedDate = date
+  claudeBanner.refresh() // in the background; never holds up the day
 }
 
 // Live updates: an entry logged or a food added on another device shows up here
@@ -80,7 +87,7 @@ function watchProfile() {
 async function onRemoteChange() {
   if (!state.session || state.loading) return
   try { state.foodLibrary = await fetchFoodLibrary() } catch { /* keep the copy we have */ }
-  const busy = state.view === 'add' || document.querySelector('.confirm-overlay')
+  const busy = state.view === 'add' || isOverlayOpen()
   if (busy) refreshInBackground()
   else refresh()
 }
@@ -146,6 +153,7 @@ async function refreshInBackground() {
 // Drops everything tied to the account — in-memory data and the offline copy —
 // so a different sign-in on this device never sees the previous account's data.
 function signedOut() {
+  claudeBanner.clear()
   unwatch?.()
   unwatch = null
   Object.assign(state, { session: null, view: 'today', profiles: [], profileId: null, settingsByProfile: {}, foodLibrary: [], todayMeals: [], history: [], photos: [], offline: false })
@@ -226,7 +234,7 @@ function renderImmediate() {
 
   if (state.view === 'today') {
     renderToday(screen, {
-      profile, profiles: state.profiles, settings, todayMeals: state.todayMeals, history: state.history, photos: state.photos, offline: state.offline,
+      profile, profiles: state.profiles, settings, todayMeals: state.todayMeals, history: state.history, photos: state.photos, offline: state.offline, foodLibrary: state.foodLibrary,
       onChanged: refresh, onAdd: () => setView('add'), onOpenSettings: () => setView('settings'),
     })
   } else if (state.view === 'add') {
@@ -244,8 +252,22 @@ function renderImmediate() {
       session: state.session, profiles: state.profiles, profile, settings,
       onSwitchProfile: switchProfile, onThemeChange: changeTheme,
       onSignedOut: () => { signedOut(); render() },
+      onOpenClaudeLog: () => setView('claudeLog'),
+      onClaudeAccessChanged: () => claudeBanner.refresh(),
+    })
+  } else if (state.view === 'claudeLog') {
+    screen.innerHTML = `
+      <header class="top-bar"><h1>Claude activity</h1>
+        <button class="btn pill-btn" id="claudeLogBack" type="button">${icon('settings', 16)} Settings</button></header>
+      <div id="claudeLogBody"></div>`
+    screen.querySelector('#claudeLogBack').onclick = () => setView('settings')
+    renderClaudeLog(screen.querySelector('#claudeLogBody'), {
+      toast,
+      onDataChanged: () => { refreshInBackground(); claudeBanner.refresh() },
     })
   }
+
+  screen.prepend(claudeBanner.el)
 
   const tab = (view, ic, label) => `
     <button class="tab ${state.view === view ? 'active' : ''}" data-view="${view}" type="button" aria-current="${state.view === view ? 'page' : 'false'}">
@@ -268,6 +290,8 @@ function renderImmediate() {
 }
 
 function startPhoneListeners() {
+  setupScrollLock()
+
   // Coming back to the app (phone unlocked, window refocused): pick up entries
   // logged on another device, and roll over to a new day if the date changed.
   // Never on Log, where a rebuild would wipe a half-typed entry.

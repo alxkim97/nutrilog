@@ -18,7 +18,7 @@ function writeSortMode(mode) {
 }
 
 export function renderToday(container, opts) {
-  const { profile, profiles, settings, todayMeals, history, photos = [], offline, onChanged, onAdd, onOpenSettings } = opts
+  const { profile, profiles, settings, todayMeals, history, photos = [], offline, foodLibrary = [], onChanged, onAdd, onOpenSettings } = opts
   const totals = sumMacros(todayMeals)
   const frequent = frequentFoods(history)
   const byDate = dailyTotals(history, todayMeals)
@@ -61,7 +61,7 @@ export function renderToday(container, opts) {
   container.querySelector('#profileChip')?.addEventListener('click', onOpenSettings)
   container.querySelector('#emptyAdd')?.addEventListener('click', onAdd)
   const entriesById = new Map([...todayMeals, ...history.flatMap(d => d.meals)].map(e => [e.id, e]))
-  bindPhotoInbox(container, { profile, photos, entriesById, onChanged })
+  bindPhotoInbox(container, { profile, photos, entriesById, foodLibrary, offline, onChanged })
   container.querySelectorAll('#sortToggle button').forEach(btn => {
     btn.onclick = () => {
       if (btn.dataset.sort === sortMode) return
