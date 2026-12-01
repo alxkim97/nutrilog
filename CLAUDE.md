@@ -6,7 +6,7 @@
 - **Rule:** any code that replaces a food/entry object must carry the old `id` over. Diff-by-id saves turn a lost id into delete + insert.
 - Checked 2026-12-01 from the 30 Nov backup: no food lost between the migration and 30 Nov (every old-blob name present).
 - Tools: `npm run backup:cloud` now also saves `nutrilog_delegate_log` (Claude activity). `node scripts/compare-foods.mjs <older backup> [newer]` = offline lost/renamed/added/changed foods + helper food actions. `node scripts/restore-foods.mjs <backup> <id…>` = user runs it, password prompt, type yes; never overwrites.
-- Pending: user restores Cheetos with restore-foods, re-adds sugar/sat fat on the fixed app; run backup + compare for foods lost after 30 Nov.
+- Done 2026-12-01: Cheetos restored (original id, uses 3); backup `2026-12-01-09-41-29_cloud.json` + compare vs 30 Nov: 0 lost, helper made 0 food writes (7 log rows total). User to re-add its sugar/sat fat on 2.20.1.
 
 ## Where things stand (read first)
 - **v2.20.0 (2026-11-30), phone + desktop:**
