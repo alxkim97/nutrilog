@@ -3,7 +3,7 @@
 // whole-day blobs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rowToEntry, rowToFood, sameEntry, assignEntryIds, assignFoodIds, diffEntries, diffFoods } from '../src/rowsShape.js'
+import { rowToEntry, rowToFood, foodToRow, sameEntry, assignEntryIds, assignFoodIds, diffEntries, diffFoods } from '../src/rowsShape.js'
 
 let n = 0
 const newId = () => `new-${++n}`
@@ -84,4 +84,68 @@ test('foods: new, changed and removed items; the screen index is ignored', () =>
   assert.equal(plan.inserts.length, 1)
   assert.equal(plan.inserts[0].name, 'Muesli Mix')
   assert.deepEqual(plan.deletes, ['f2'])
+})
+
+// 2026-12-01: editing "Cheetos … Cheese Flavour" in Food Database (adding sugar
+// and sat fat) deleted it. The edit form rebuilt the food without its id, so the
+// save was "insert a new food + delete the old one"; the insert hit the
+// one-name-per-library index (and was skipped as a duplicate), the delete went
+// through. This replays that save against a library that enforces the index.
+const cheetos = () => rowToFood({ id: 'c1', name: 'Cheetos Corn Snack American Cheese Flavour (18 g)', serving: 1, unit: 'bag', kcal: 100, protein: 0.5, fat: 7, carbs: 10, fiber: 0, uses: 3, type: null, extra: {} })
+const other = () => rowToFood({ id: 'c2', name: 'Cheetos Spicy BBQ', serving: 1, unit: 'bag', kcal: 170, protein: 1, fat: 10, carbs: 18, fiber: 0, uses: 0, type: null, extra: {} })
+
+function applyToLibrary(rows, { inserts, updates, deletes }) {
+  const lib = new Map(rows.map(r => [r.id, r]))
+  const taken = name => [...lib.values()].some(r => r.name.trim().toLowerCase() === name.trim().toLowerCase())
+  for (const r of inserts) if (!taken(r.name)) lib.set(r.id, r) // duplicate name: skipped, like saveFoods
+  for (const r of updates) lib.set(r.id, { ...lib.get(r.id), ...r })
+  for (const id of deletes) lib.delete(id)
+  return [...lib.values()]
+}
+
+test('editing a food via a rebuilt object (no id) keeps it, with its id, uses and new fields', () => {
+  const base = [cheetos(), other()]
+  const edited = { name: cheetos().name, serving: 1, unit: 'bag', kcal: 100, protein: 0.5, fat: 7, carbs: 10, fiber: 0, sugar: 1, satFat: 3 }
+  const mine = [edited, { ...other() }]
+  assignFoodIds(mine, newId)
+  const plan = diffFoods(mine, base)
+  assert.equal(plan.inserts.length, 0)
+  assert.deepEqual(plan.deletes, [])
+  assert.equal(plan.updates.length, 1)
+  assert.equal(plan.updates[0].id, 'c1')
+  assert.equal(plan.updates[0].uses, 3)
+  assert.deepEqual(plan.updates[0].extra, { sugar: 1, satFat: 3 })
+  const after = applyToLibrary(base.map(f => ({ id: f.id, ...foodToRow(f) })), plan)
+  const c = after.find(r => r.id === 'c1')
+  assert.ok(c, 'the edited food is still in the library')
+  assert.equal(c.extra.satFat, 3)
+  assert.equal(after.length, 2)
+})
+
+test('a rebuilt copy matches its food by name ignoring case and outer spaces', () => {
+  const base = [cheetos()]
+  const mine = [{ ...cheetos(), id: undefined, _uses: undefined, name: '  cheetos corn snack american cheese flavour (18 g) ', kcal: 101 }]
+  assignFoodIds(mine, newId)
+  const plan = diffFoods(mine, base)
+  assert.deepEqual([plan.inserts.length, plan.deletes.length, plan.updates.length], [0, 0, 1])
+  assert.equal(plan.updates[0].id, 'c1')
+  assert.equal(plan.updates[0].uses, 3)
+})
+
+test('deleting a food and adding a differently named one is still a delete + insert', () => {
+  const base = [cheetos(), other()]
+  const mine = [{ ...other() }, { name: 'Lays Original', kcal: 150 }]
+  assignFoodIds(mine, newId)
+  const plan = diffFoods(mine, base)
+  assert.deepEqual(plan.deletes, ['c1'])
+  assert.equal(plan.inserts.length, 1)
+  assert.equal(plan.updates.length, 0)
+})
+
+test('an edit that keeps the id is a plain update (desktop form fix)', () => {
+  const base = [cheetos()]
+  const mine = [{ ...cheetos(), satFat: 3 }]
+  const plan = diffFoods(mine, base)
+  assert.deepEqual([plan.inserts.length, plan.deletes.length, plan.updates.length], [0, 0, 1])
+  assert.equal(plan.updates[0].extra.satFat, 3)
 })

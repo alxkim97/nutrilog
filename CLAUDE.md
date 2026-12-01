@@ -1,4 +1,12 @@
-# NutriLog — handoff (updated 2026-11-30)
+# NutriLog — handoff (updated 2026-12-01)
+
+## v2.20.1 (2026-12-01): desktop food edits deleted the food — FIXED
+- **Cause:** desktop Food Database → Edit → Update (`submitDb` in `src/desktop/legacy-app.js`) rebuilt the food as a new object WITHOUT its `id`. The save then sent insert(new id) + delete(old id); the insert hit the unique name index (`nutrilog_foods_name`), was skipped as a "duplicate" in `saveFoods`, and the delete went through. Every desktop food edit that kept the name has done this since v2.17.0 (21 Nov). Lost: "Cheetos Corn Snack American Cheese Flavour (18 g)" (id `e6740ff9-…`), edited to add sugar/sat fat.
+- **Fix:** `submitDb` keeps `id` + `_uses`; and `diffFoods` (`src/rowsShape.js`) treats a new id whose name matches a food that left the list as an update of that food (keeps the old id and use count). Tests in `test/row-sync.test.mjs` replay the loss against a name-unique library. Also removed the 500-food cap in `addToLib` (trimming would have deleted the oldest foods from the cloud; library is ~422).
+- **Rule:** any code that replaces a food/entry object must carry the old `id` over. Diff-by-id saves turn a lost id into delete + insert.
+- Checked 2026-12-01 from the 30 Nov backup: no food lost between the migration and 30 Nov (every old-blob name present).
+- Tools: `npm run backup:cloud` now also saves `nutrilog_delegate_log` (Claude activity). `node scripts/compare-foods.mjs <older backup> [newer]` = offline lost/renamed/added/changed foods + helper food actions. `node scripts/restore-foods.mjs <backup> <id…>` = user runs it, password prompt, type yes; never overwrites.
+- Pending: user restores Cheetos with restore-foods, re-adds sugar/sat fat on the fixed app; run backup + compare for foods lost after 30 Nov.
 
 ## Where things stand (read first)
 - **v2.20.0 (2026-11-30), phone + desktop:**

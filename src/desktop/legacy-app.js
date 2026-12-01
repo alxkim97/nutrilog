@@ -2991,7 +2991,8 @@ function addToLib(e){
     mergeExtrasIntoLib(existing,e);
   } else {
     e._uses=1;
-    foodLib.unshift(e);if(foodLib.length>500)foodLib=foodLib.slice(0,500);
+    // No size cap: trimming the list here deletes the oldest foods from the cloud.
+    foodLib.unshift(e);
   }
   saveFoodLib();
 }
@@ -3180,7 +3181,8 @@ function submitDb(){
   const variant=(document.getElementById('db-variant')?.value||'').trim();
   const type=(document.getElementById('db-type')?.value||'').trim();
   const item={name,variant:variant||undefined,type:type||undefined,serving:pnum(document.getElementById('db-serving').value)||100,unit:document.getElementById('db-unit').value.trim()||'g',kcal:pnum(document.getElementById('db-kcal').value),protein:pnum(document.getElementById('db-protein').value),fat:pnum(document.getElementById('db-fat').value),carbs:pnum(document.getElementById('db-carbs').value),fiber:pnum(document.getElementById('db-fiber').value),...readExtras('db')};
-  if(dbEditIdx!==null){foodLib[dbEditIdx]=item;toast('Item updated','ok');}else{foodLib.unshift(item);toast('Item added','ok');}
+  // An edit keeps the food's id and use count: without the id the save sees a new food + a deleted one, and the food is lost.
+  if(dbEditIdx!==null){const old=foodLib[dbEditIdx]||{};foodLib[dbEditIdx]={...item,id:old.id,_uses:old._uses};toast('Item updated','ok');}else{foodLib.unshift(item);toast('Item added','ok');}
   saveFoodLib();closeDbModal();renderFoodDb();
 }
 function bulkSetDbType(){

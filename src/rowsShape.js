@@ -129,19 +129,36 @@ export function diffEntries(date, mine, base, profileId) {
   return { upserts, updates, deletes }
 }
 
+const foodKey = f => String(f?.name ?? '').trim().toLowerCase()
+
+// A food replaced by a fresh copy (an edit form that rebuilt the object without
+// its id) arrives with a new id while its old id disappears. Sent as insert +
+// delete, the insert hits the one-name-per-library index and the delete then
+// removes the food (lost 2026-12-01). So a new id whose name (case and spaces
+// ignored) matches a food that left the list is treated as an edit of that food:
+// it keeps the old id, and its use count when the copy has none.
 export function diffFoods(mine, base) {
+  const valid = (mine || []).filter(f => f && typeof f === 'object' && f.id && foodKey(f))
   const baseById = new Map(base.map(f => [f.id, f]))
-  const mineIds = new Set()
+  const mineIds = new Set(valid.map(f => f.id))
+  const goneByName = new Map()
+  for (const b of base) if (!mineIds.has(b.id) && !goneByName.has(foodKey(b))) goneByName.set(foodKey(b), b)
+  const kept = new Set()
   const inserts = [], updates = []
-  for (const f of mine || []) {
-    if (!f || typeof f !== 'object' || !f.id || !String(f.name || '').trim()) continue
-    mineIds.add(f.id)
-    const b = baseById.get(f.id)
-    const row = { id: f.id, ...foodToRow(f) }
+  for (const f of valid) {
+    let b = baseById.get(f.id)
+    let src = f
+    if (!b && goneByName.has(foodKey(f))) {
+      b = goneByName.get(foodKey(f))
+      goneByName.delete(foodKey(f))
+      kept.add(b.id)
+      src = { ...f, id: b.id, _uses: f._uses ?? b._uses }
+    }
+    const row = { id: src.id, ...foodToRow(src) }
     if (!b) inserts.push(row)
-    else if (!sameFood(f, b)) updates.push(row)
+    else if (!sameFood(src, b)) updates.push(row)
   }
-  const deletes = base.filter(f => !mineIds.has(f.id)).map(f => f.id)
+  const deletes = base.filter(f => !mineIds.has(f.id) && !kept.has(f.id)).map(f => f.id)
   return { inserts, updates, deletes }
 }
 
