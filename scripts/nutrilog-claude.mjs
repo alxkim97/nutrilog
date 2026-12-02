@@ -15,6 +15,9 @@
 //   node scripts/nutrilog-claude.mjs add-food '<json>'
 //   node scripts/nutrilog-claude.mjs edit-food <id> '<json>'
 //   node scripts/nutrilog-claude.mjs delete-food <id>
+//   node scripts/nutrilog-claude.mjs dump foods|entries [--from …] [--to …] [--out file]   raw JSON (read-only)
+//   node scripts/nutrilog-claude.mjs bulk-edit-foods <file.json>      fill missing sugar/addedSugar/satFat (never overwrites)
+//   node scripts/nutrilog-claude.mjs fill-entries [--from …] [--to …] [--apply]   copy food sugar/addedSugar/satFat onto past entries (dry run by default)
 //   node scripts/nutrilog-claude.mjs photos [--all] [--out DIR]       photo inbox: downloads pending photos
 //   node scripts/nutrilog-claude.mjs mark-photo <id> logged <entryId…>  (or: mark-photo <id> pending)
 // Photo workflow: `photos` → look at each file → match foods (`foods <text>`) or
@@ -120,6 +123,95 @@ const commands = {
     const list = rows.map(rowToFood).filter(f => !needle || f.name.toLowerCase().includes(needle))
     list.forEach(f => console.log(fmtFood(f)))
     console.log(`${list.length} food(s)`)
+  },
+
+  // Raw JSON to a file, for bulk analysis (read-only).
+  async dump(ctx, args) {
+    const what = args[0]
+    const out = opt(args, 'out') || join(tmpdir(), `nutrilog-${what}.json`)
+    let list
+    if (what === 'foods') {
+      list = (await readAll(() => ctx.supa.from('nutrilog_foods').select('*').eq('user_id', ctx.owner).order('name').order('id'))).map(rowToFood)
+    } else if (what === 'entries') {
+      const from = opt(args, 'from') || '2000-01-01', to = opt(args, 'to') || today()
+      list = (await readAll(() => ctx.supa.from('nutrilog_entries').select('*').eq('user_id', ctx.owner).eq('profile_id', ctx.profile)
+        .gte('date', from).lte('date', to).order('date').order('id'))).map(rowToEntry)
+    } else fail('Usage: dump foods|entries [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--out file]')
+    writeFileSync(out, JSON.stringify(list, null, 1))
+    console.log(`${list.length} ${what} → ${out}`)
+  },
+
+  // Fill MISSING fields on many foods at once: file = { "<exact food name>": { sugar, addedSugar, satFat }, … }.
+  // A field that already has a value (e.g. from a real label) is never overwritten.
+  async 'bulk-edit-foods'(ctx, [file]) {
+    requireEdit(ctx)
+    if (!file) fail('Usage: bulk-edit-foods <file.json>')
+    const patches = JSON.parse(readFileSync(file, 'utf8'))
+    const rows = await readAll(() => ctx.supa.from('nutrilog_foods').select('*').eq('user_id', ctx.owner).order('name').order('id'))
+    const byName = new Map(rows.map(r => [r.name, r]))
+    let changed = 0, same = 0
+    const missing = []
+    for (const [name, patch] of Object.entries(patches)) {
+      const row = byName.get(name)
+      if (!row) { missing.push(name); continue }
+      const before = rowToFood(row)
+      const fill = Object.fromEntries(Object.entries(patch).filter(([k]) => before[k] === undefined || before[k] === null))
+      if (!Object.keys(fill).length) { same++; continue }
+      const { error } = await ctx.supa.from('nutrilog_foods').update(foodToRow({ ...before, ...fill })).eq('id', row.id)
+      if (error) { console.log(`FAILED ${name}: ${error.message}`); continue }
+      changed++
+    }
+    console.log(`Updated ${changed} food(s); ${same} already had every value; ${missing.length} name(s) not found.`)
+    missing.forEach(n => console.log('  not found: ' + n))
+  },
+
+  // Copy sugar / addedSugar / satFat from the food database onto past entries of the same name, scaled to
+  // the amount eaten (serving ratio when units match, else kcal ratio). Fills MISSING fields only.
+  // Dry run unless --apply.  Options: --from YYYY-MM-DD  --to YYYY-MM-DD
+  async 'fill-entries'(ctx, args) {
+    const apply = args.includes('--apply')
+    if (apply) requireEdit(ctx)
+    const FIELDS = ['sugar', 'addedSugar', 'satFat']
+    const foods = (await readAll(() => ctx.supa.from('nutrilog_foods').select('*').eq('user_id', ctx.owner).order('name').order('id'))).map(rowToFood)
+    const byName = new Map(foods.map(f => [f.name.trim().toLowerCase(), f]))
+    const from = opt(args, 'from') || '2000-01-01', to = opt(args, 'to') || today()
+    const rows = await readAll(() => ctx.supa.from('nutrilog_entries').select('*').eq('user_id', ctx.owner).eq('profile_id', ctx.profile)
+      .gte('date', from).lte('date', to).order('date').order('id'))
+    const jobs = []
+    let noFood = 0, foodLacks = 0
+    for (const row of rows) {
+      const e = rowToEntry(row)
+      const need = FIELDS.filter(k => e[k] === undefined || e[k] === null)
+      if (!need.length) continue
+      const f = byName.get(String(e.name).trim().toLowerCase())
+      if (!f) { noFood++; continue }
+      const have = need.filter(k => f[k] !== undefined && f[k] !== null)
+      if (!have.length) { foodLacks++; continue }
+      let r = 1
+      if (e.unit && e.unit === f.unit && Number(e.serving) > 0 && Number(f.serving) > 0) r = Number(e.serving) / Number(f.serving)
+      else if (Number(e.kcal) > 0 && Number(f.kcal) > 0) r = Number(e.kcal) / Number(f.kcal)
+      r = Math.min(Math.max(r, 0), 50)
+      const fill = Object.fromEntries(have.map(k => [k, Math.round(Number(f[k]) * r * 10) / 10]))
+      jobs.push({ id: row.id, e, fill })
+    }
+    console.log(`${rows.length} entries in range · ${jobs.length} can be filled · ${foodLacks} skipped (food has no values — labelled item) · ${noFood} skipped (no food with that name)`)
+    if (!apply) {
+      jobs.slice(0, 6).forEach(j => console.log(`  e.g. ${j.e.date} ${j.e.name} ${j.e.serving}${j.e.unit || ''} → ${JSON.stringify(j.fill)}`))
+      console.log('Dry run — add --apply to write.')
+      return
+    }
+    let done = 0, failed = 0
+    const queue = [...jobs]
+    const worker = async () => {
+      while (queue.length) {
+        const j = queue.shift()
+        const merged = { ...j.e, ...j.fill }
+        const { error } = await ctx.supa.from('nutrilog_entries').update(entryToRow(merged, { profileId: ctx.profile, date: merged.date })).eq('id', j.id)
+        if (error) { failed++; if (failed <= 3) console.log('FAILED', j.e.name, error.message) } else done++
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker))
+    console.log(`Updated ${done} entr${done === 1 ? 'y' : 'ies'}${failed ? `, ${failed} failed` : ''}.`)
   },
 
   async 'add-entry'(ctx, [json]) {
