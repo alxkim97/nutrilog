@@ -1,4 +1,29 @@
-# NutriLog — handoff (updated 2026-12-01)
+# NutriLog — handoff (updated 2026-12-02)
+
+## NEXT TASK (handed to another PC, 2026-12-02): let Claude manage the weight goal + plan
+User request: "I want you to have access to control my weight goal and plan too." Their goal is now muscle gain, **target weight 80 kg** (they will set it themselves in the desktop app: Settings → Goal Planning, "body fat %, target weight, timeline"). Nothing for this task is built yet. Claude is NOT allowed today to touch settings (by design of v2.18.0: `nutrilog_settings` is out of the helper's reach).
+**Proposed design (agreed in principle, not yet confirmed by the user):**
+- Read: the helper may read the connected profile's (`alex` only) settings row while connected.
+- Write: NOT raw table writes (settings are one jsonb blob per profile merged three-way — a stray write could wipe other keys). Use a `security definer` RPC, e.g. `nutrilog_set_goal(profile, patch jsonb)`, that (a) requires `nutrilog_can_edit(owner, profile)` (same editing window), (b) only accepts a whitelist of keys, (c) validates ranges, (d) merges into `data` and sets `savedAt`, (e) writes a row to `nutrilog_delegate_log` with before/after so Settings → Claude access / the Claude activity page shows it with Undo (extend `src/claudeAccess.js` undo for the settings table).
+- Helper commands in `scripts/nutrilog-claude.mjs`: `settings` (read goal/plan) and `set-goal '<json>'` (dry run first, `--apply` to write); update the usage block at the top of the file.
+- App: show goal changes in the Claude activity page (phone `claudeLog` view + desktop sidebar "Claude activity") and the banner.
+- User runs the new SQL themselves (add a "2026-12-0x — Claude goals" block to SUPABASE-SETUP.md, idempotent, with a read-only check query). Then push (Vercel) + `npm run release`.
+**Step 1 (read-only): find the exact fields.** Read `src/desktop/legacy-app.js` (Goal Planning: `toggleGoalSetup`, `~4686` "Recalculate protein/carbs/fiber targets from body weight", settings keys for target weight, body-fat %, timeline, daily kcal range, protein/carb/fat/fiber targets) and `src/nutrition.js` (`goalFor`, `macroOrder`) and propose the whitelist + ranges.
+**Open questions for the user (asked, NOT answered yet):**
+1. Scope: weight goal + timeline + body fat % **and** the daily kcal / protein / carbs / fat / fibre targets? (Claude suggested all of them.)
+2. Same editing window as entries/foods, or a separate switch? (Suggested: same window.)
+3. `alex` profile only? (Mom/Dad/Aomsin stay out of reach, as today.)
+4. Safety limits: refuse + ask for e.g. < 1,200 kcal, or a goal > 15 kg from current weight? (Suggested: yes.)
+Muscle gain probably means higher kcal than the current range (2,150–2,550) — propose new targets after the user sets 80 kg; Claude can only suggest until this feature exists.
+**Rules that apply:** never accept passwords in chat; never write to the user's cloud data except through the helper while an editing window is open; the user runs all SQL. NEVER `signOut()` globally (see "Logins" below). Other Claude sessions push to this repo (v2.20.x came from another one): `git pull --rebase` before editing/pushing. Per-PC setup: `npm install`, `node scripts/save-session.mjs` (the helper session file is gitignored and per-PC; user signs in as the helper `alera.gamez+claude@…` themselves), `gh auth login` if releasing.
+
+## Done 2026-12-01/02 (this PC, via the helper) — for context
+- Photo inbox in daily use: iPhone library photos DO keep the real EXIF time (`time_source: exif`); camera-in-app photos give `file`. Claude logged photos with `photos` / `mark-photo`.
+- Sugar / added sugar / sat fat estimated for 234 foods (labelled packaged products deliberately left blank — the user enters those from the label) and copied, scaled to the amount eaten, onto 3,641 past entries (`dump`, `bulk-edit-foods`, `fill-entries` in `scripts/nutrilog-claude.mjs`; all fill MISSING fields only). 166 foods remain blank on purpose; two foods have broken macros (banana cake 500 kcal with 0 fat/carbs; cheese 0 kcal) — skipped.
+- Units: 43 entries had a blank unit (filled from their food) and a few units fixed ("pounch"→"pouch", McDonald's fries "double bars"→"serving", Jolly Cola → "pieces") with `fix-units`. Cadbury Dairy Milk Chunks food is now 1 chunks = 24.3 kcal (unit word kept "chunks" so the ~330 old entries still match).
+- **"Chicken Veggie Blend (2.5 /1) - Leg" corrected:** its scrap chicken has fat (user confirmed) and recipes are weighed RAW. Food now 400 g = 562.3 kcal / P54.9 / F32 / SatFat 9 (was 416.6 / 56.7 / 14 / 4), i.e. ~170 kcal / 18 P / 11 F per 100 g raw chicken; the 27 past entries rescaled (history +~2,900 kcal). **User still has to change the scrap-chicken ingredient in the desktop recipe itself (recipes are out of the helper's reach), or re-saving the recipe will revert the food.**
+- Desktop lost-login fix shipped in v2.19.1 (password prompt in place, keeps unsaved entries; all signOut calls are scope local).
+
 
 ## v2.20.1 (2026-12-01): desktop food edits deleted the food — FIXED
 - **Cause:** desktop Food Database → Edit → Update (`submitDb` in `src/desktop/legacy-app.js`) rebuilt the food as a new object WITHOUT its `id`. The save then sent insert(new id) + delete(old id); the insert hit the unique name index (`nutrilog_foods_name`), was skipped as a "duplicate" in `saveFoods`, and the delete went through. Every desktop food edit that kept the name has done this since v2.17.0 (21 Nov). Lost: "Cheetos Corn Snack American Cheese Flavour (18 g)" (id `e6740ff9-…`), edited to add sugar/sat fat.
@@ -81,7 +106,7 @@ Personal macro tracker: Electron 44 + Vite 8 + vanilla JS desktop app, plus a ph
 
 ## Pending data fixes (user to run, needs their password)
 - `node scripts/add-fish-chip.mjs`: adds "Aro Fish Chip (1 piece, est.)" (115 kcal, 4 P, 6.5 F, 9.5 C, sugar 2, satFat 3.5 per est. 50 g piece) and logs 3 pieces today. Check whether it was already run before running again (food is skipped if present, but the entry would be logged twice).
-- The "Chicken Veggie Blend (2.5 /1) - Leg" meal: the leg-trimmings (เศษน่องไก่) entry is ~120 kcal/100 g, which is skinless-lean; real trimmings with skin are likely 160-250. Suggested middle value ~170 kcal / 18 P / 11 F per 100 g. Waiting on which entry to change.
+- ~~Chicken Veggie Blend - Leg~~ food + entries corrected 2026-12-02 (see top); the recipe ingredient itself is still the user's to change.
 
 ## Look
 Keep the current Aura theme. Only the "Nutrition information" label from the redesign preview was liked.
