@@ -18,6 +18,7 @@
 //   node scripts/nutrilog-claude.mjs dump foods|entries [--from …] [--to …] [--out file]   raw JSON (read-only)
 //   node scripts/nutrilog-claude.mjs bulk-edit-foods <file.json>      fill missing sugar/addedSugar/satFat (never overwrites)
 //   node scripts/nutrilog-claude.mjs fill-entries [--from …] [--to …] [--apply]   copy food sugar/addedSugar/satFat onto past entries (dry run by default)
+//   node scripts/nutrilog-claude.mjs fix-units [renames.json] [--apply]   fill blank entry units from the food; rename units (dry run by default)
 //   node scripts/nutrilog-claude.mjs photos [--all] [--out DIR]       photo inbox: downloads pending photos
 //   node scripts/nutrilog-claude.mjs mark-photo <id> logged <entryId…>  (or: mark-photo <id> pending)
 // Photo workflow: `photos` → look at each file → match foods (`foods <text>`) or
@@ -212,6 +213,62 @@ const commands = {
     }
     await Promise.all(Array.from({ length: 6 }, worker))
     console.log(`Updated ${done} entr${done === 1 ? 'y' : 'ies'}${failed ? `, ${failed} failed` : ''}.`)
+  },
+
+  // Fix units. (1) Entries with a blank unit get their food's unit, but only when the entry's kcal agrees with the
+  // food at that amount (within 20%); the rest are listed. (2) Optional renames file:
+  // [{ "unit": "pounch", "to": "pouch", "name": "<only this food, optional>" }] applied to foods AND entries.
+  // Dry run unless --apply.
+  async 'fix-units'(ctx, args) {
+    const apply = args.includes('--apply')
+    if (apply) requireEdit(ctx)
+    const file = args.find(a => !a.startsWith('--'))
+    const renames = file ? JSON.parse(readFileSync(file, 'utf8')) : []
+    const foodRows = await readAll(() => ctx.supa.from('nutrilog_foods').select('*').eq('user_id', ctx.owner).order('name').order('id'))
+    const foods = foodRows.map(rowToFood)
+    const byName = new Map(foods.map(f => [f.name.trim().toLowerCase(), f]))
+    const entryRows = await readAll(() => ctx.supa.from('nutrilog_entries').select('*').eq('user_id', ctx.owner).eq('profile_id', ctx.profile).order('date').order('id'))
+    const entryJobs = [], foodJobs = [], review = []
+    for (const row of entryRows) {
+      const e = rowToEntry(row)
+      let unit = e.unit
+      for (const r of renames) if (e.unit === r.unit && (!r.name || r.name === e.name)) unit = r.to
+      if (!String(e.unit || '').trim()) {
+        const f = byName.get(String(e.name).trim().toLowerCase())
+        const expected = f && Number(f.serving) > 0 ? Number(f.kcal) * Number(e.serving) / Number(f.serving) : NaN
+        const agrees = f && ((Number(e.kcal) === 0 && Number(f.kcal) === 0) || Math.abs(Number(e.kcal) - expected) <= 0.2 * Math.max(Number(e.kcal), 1))
+        if (agrees) unit = f.unit
+        else { review.push(`${e.date} ${e.name} — ${e.serving} (no unit), ${r1(e.kcal)} kcal; food says ${f ? `${f.serving} ${f.unit} = ${r1(f.kcal)} kcal` : 'no such food'}`); continue }
+      }
+      if (unit !== e.unit) entryJobs.push({ id: row.id, e, unit })
+    }
+    for (const row of foodRows) {
+      const f = rowToFood(row)
+      let unit = f.unit
+      for (const r of renames) if (f.unit === r.unit && (!r.name || r.name === f.name)) unit = r.to
+      if (unit !== f.unit) foodJobs.push({ id: row.id, f, unit })
+    }
+    console.log(`${entryJobs.length} entr${entryJobs.length === 1 ? 'y' : 'ies'} and ${foodJobs.length} food(s) to change · ${review.length} entr${review.length === 1 ? 'y' : 'ies'} need review`)
+    const tally = new Map()
+    for (const j of entryJobs) { const k = `${j.e.unit || '(blank)'} → ${j.unit}`; tally.set(k, (tally.get(k) || 0) + 1) }
+    for (const [k, n] of tally) console.log(`  entries ${k}: ${n}`)
+    foodJobs.forEach(j => console.log(`  food ${j.f.name}: ${j.f.unit} → ${j.unit}`))
+    review.forEach(r => console.log('  REVIEW ' + r))
+    if (!apply) { console.log('Dry run — add --apply to write.'); return }
+    let done = 0, failed = 0
+    const queue = [...entryJobs.map(j => ({ kind: 'e', ...j })), ...foodJobs.map(j => ({ kind: 'f', ...j }))]
+    const worker = async () => {
+      while (queue.length) {
+        const j = queue.shift()
+        const q = j.kind === 'e'
+          ? ctx.supa.from('nutrilog_entries').update(entryToRow({ ...j.e, unit: j.unit }, { profileId: ctx.profile, date: j.e.date })).eq('id', j.id)
+          : ctx.supa.from('nutrilog_foods').update(foodToRow({ ...j.f, unit: j.unit })).eq('id', j.id)
+        const { error } = await q
+        if (error) { failed++; if (failed <= 3) console.log('FAILED', error.message) } else done++
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker))
+    console.log(`Updated ${done}${failed ? `, ${failed} failed` : ''}.`)
   },
 
   async 'add-entry'(ctx, [json]) {
