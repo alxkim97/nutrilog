@@ -1,6 +1,6 @@
 # NutriLog — handoff (updated 2026-12-03)
 
-## Phase 2 (new Settings + target engine + learned maintenance) BUILT 2026-12-03, NOT committed / pushed
+## Phase 2 (new Settings + target engine + learned maintenance) SHIPPED as v2.23.0 on 2026-12-03 (426d1b1, Vercel live, desktop release published). Next: user taps Settings → Review & save on the phone; user runs the "v3 Phase 2" SQL (helper only); then Phase 3 (desktop)
 - Backup done 2026-12-03 09:41 (user). User said: no commit or push until asked; re-show the six limit changes before they go live (shown in chat + they appear in the in-app review sheet).
 - **Engine** `src/goalCalc.js` (v3 part below the v2 functions, which stay for the helper): `targetsFor`, `targetKeys`, `goalTypeOf`, `maintenanceOf` (saved `maintKcal`, else BMR × activity = 2,232 for alex), `goalOffset` (build +300, lose −0.5% BW/wk ≈ −315), `energyPerKg` (Hall/Forbes ≈ 5,790), `learnMaintenance` (Hall & Chow; window = first weigh-in in the last 26 weeks → yesterday; ≥ 28 logged days, ≥ 4 weigh-ins), `SOURCES`. Body weight = saved `weight` (75.7), not the latest check-in (76.4 would make the floor 122 instead of the approved 121). Tests in `test/goal-calc.test.mjs` reproduce Alex's approved numbers exactly.
 - **Real data 2026-12-03:** learned maintenance depends on the window: 26 wk (from 5 Jun, 21 weigh-ins) 2,140 · 21 wk 2,060 · 12 wk 1,950 · 8 wk 1,940. 26 wk is used (steadiest; shorter ones lean on a few mixed-timing weigh-ins + the 76.4 post-workout one). Card offers "Use 2,140 / Keep 2,232"; decide at the end-Dec re-check.
