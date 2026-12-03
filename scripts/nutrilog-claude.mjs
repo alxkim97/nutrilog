@@ -1,8 +1,10 @@
 // Claude's command-line access to NutriLog, as the HELPER account saved by
 // scripts/save-session.mjs — never the owner's login. The database limits it to
 // what Settings → Claude access allows:
-//   read   the connected profile's entries + the food database, while connected
-//   write  add / edit / delete those only while an editing window is open
+//   read   the connected profile's entries, settings, templates, recipes, check-ins
+//          + the food database, while connected
+//   write  change those only while an editing window is open (settings, templates,
+//          recipes and check-ins only through checked functions, one item at a time)
 // Every write is logged (nutrilog_delegate_log) and undoable in Settings.
 //
 //   node scripts/nutrilog-claude.mjs status
@@ -21,6 +23,26 @@
 //   node scripts/nutrilog-claude.mjs fix-units [renames.json] [--apply]   fill blank entry units from the food; rename units (dry run by default)
 //   node scripts/nutrilog-claude.mjs photos [--all] [--out DIR]       photo inbox: downloads pending photos
 //   node scripts/nutrilog-claude.mjs mark-photo <id> logged <entryId…>  (or: mark-photo <id> pending)
+//   node scripts/nutrilog-claude.mjs settings [--json]                goal, plan, body stats, targets (read-only)
+//   node scripts/nutrilog-claude.mjs set-settings '<json>' [--apply] [--confirmed]   change settings (dry run by default; alias set-goal)
+//   node scripts/nutrilog-claude.mjs templates|recipes [text] [--json]   list (read-only); --json = full items
+//   node scripts/nutrilog-claude.mjs checkins [--json]                 weight check-ins (read-only)
+//   node scripts/nutrilog-claude.mjs set-item templates|recipes|checkins <key> '<json>'|null [--apply] [--confirmed]
+//          add / replace / delete ONE item (dry run by default). key = tpl_… / r_… id, or the
+//          check-in's date stamp exactly as `checkins` shows it. The JSON is the WHOLE new item.
+// Settings workflow: `settings` → propose the change to the user → `set-settings` (dry run:
+// shows before → after and anything that needs their OK) → after they agree,
+// `set-goal … --apply`. Add --confirmed ONLY after the user said yes to the listed
+// "needs your OK" items. Keys: goal (recomp|-200|-500|0|300 — "300" = Lean Bulk),
+// goalwt, weeks, planStartDate, lifetime, bodyfat, weight, height, age, gender,
+// activity (1.2|1.375|1.55|1.725|1.9 only), kcalMin, kcalMax, protein/carbs/fat/fiber
+// + …Min/…Max, satFatPct, addedSugarCap, cholesterolManagement, checkinFreq,
+// reminderEnabled/Time, displayName, theme, variant, macroOrder, streakOrder,
+// streakMacros, templateOrder, widgetHide, showWeightWidget, dayNotes {date: note|null}
+// (merged per date). Not savedAt / deletedDates. kcalTarget is added automatically
+// (desktop formula) when a goal input changes. Changing macros turns on "custom
+// macros". All logged + undoable. After a change, the user restarts the desktop app
+// before editing there (it doesn't re-read settings while open, until the next release).
 // Photo workflow: `photos` → look at each file → match foods (`foods <text>`) or
 // estimate → add-entry with date/time = the photo's "taken" time and
 // notes "from photo, est." → mark-photo <id> logged <new entry ids>. Ask the
@@ -35,6 +57,7 @@ import { tmpdir } from 'os'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import { entryToRow, foodToRow, rowToEntry, rowToFood } from '../src/rowsShape.js'
+import { kcalTargetFor, KCAL_INPUTS } from '../src/goalCalc.js'
 
 const SESSION_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '.nutrilog-session.json')
 const SUPA_URL = 'https://jpsisvaprkrcyvwnmasb.supabase.co'
@@ -357,6 +380,101 @@ const commands = {
     if (!data) fail(`No photo ${id} visible to the helper (expired, dismissed, or wrong id).`)
     console.log(`Photo ${id} → ${data.status}${data.entry_ids.length ? ` (${data.entry_ids.length} entr${data.entry_ids.length === 1 ? 'y' : 'ies'})` : ''}`)
   },
+
+  async settings(ctx, args = []) {
+    const s = await readSettings(ctx)
+    const v = k => (s[k] == null || s[k] === '' ? '–' : s[k])
+    const range = m => `${v(m)} (${v(m + 'Min')}–${v(m + 'Max')})`
+    console.log(`Profile ${ctx.profile} — saved ${s.savedAt ? new Date(s.savedAt).toLocaleString('en-GB') : '?'}`)
+    console.log(`Body:   ${v('weight')} kg · ${v('height')} cm · age ${v('age')} · ${v('gender')} · body fat ${v('bodyfat')}% · activity ×${v('activity')}`)
+    console.log(`Goal:   ${GOAL_NAMES[s.goal] || v('goal')} · target weight ${v('goalwt')} kg · ${v('weeks')} wk from ${v('planStartDate')}${s.lifetime ? ' · lifetime mode' : ''}`)
+    console.log(`kcal:   target ${v('kcalTarget')} (formula now: ${kcalTargetFor(s)}) · range ${v('kcalMin')}–${v('kcalMax')}`)
+    console.log(`Macros: P ${range('protein')} · C ${range('carbs')} · F ${range('fat')} · Fi ${range('fiber')} g${s.macroCustomized ? ' · custom' : ' · auto'}${s.cholesterolManagement ? ' · cholesterol mgmt ON' : ''}`)
+    console.log(`Caps:   added sugar ${s.addedSugarCap ?? 25} g · sat fat ${s.satFatPct ?? 10}% kcal`)
+    if (args.includes('--json')) console.log(JSON.stringify(s, null, 2))
+  },
+
+  async 'set-settings'(ctx, args) {
+    const patch = parseJson(args.find(a => !a.startsWith('--')))
+    const apply = args.includes('--apply'), confirmed = args.includes('--confirmed')
+    if (apply) requireEdit(ctx)
+    const s = await readSettings(ctx)
+    // Keep the kcal target in step with the desktop formula when a goal input changes.
+    if (!('kcalTarget' in patch) && Object.keys(patch).some(k => KCAL_INPUTS.includes(k))) {
+      const t = kcalTargetFor({ ...s, ...patch })
+      if (t !== s.kcalTarget) patch.kcalTarget = t
+    }
+    const { data, error } = await ctx.supa.rpc('nutrilog_set_settings', { owner: ctx.owner, profile: ctx.profile, patch, confirmed, dry_run: !apply })
+    if (error) fail(error.code === 'PGRST202' ? 'nutrilog_set_settings not found — the user runs the "2026-12-03 (later)" SQL.' : error.message)
+    if (!data.changed) { console.log('Nothing changes — those values are already set.'); return }
+    for (const k of Object.keys(data.after)) console.log(`  ${k}: ${JSON.stringify(data.before[k] ?? null)} → ${JSON.stringify(data.after[k])}`)
+    const n = { ...s, ...data.after }
+    const macroKcal = (+n.protein || 0) * 4 + (+n.carbs || 0) * 4 + (+n.fat || 0) * 9
+    const mid = n.kcalMin != null && n.kcalMax != null ? (+n.kcalMin + +n.kcalMax) / 2 : +n.kcalTarget
+    if (mid && Math.abs(macroKcal - mid) / mid > 0.1) console.log(`  note: P/C/F targets add up to ${Math.round(macroKcal)} kcal vs ${Math.round(mid)} kcal for the day (more than 10% apart)`)
+    if (data.asks.length) console.log(`Needs the user's OK: ${data.asks.join('; ')}${apply ? '' : ' (then --apply --confirmed)'}`)
+    console.log(apply ? 'Applied — logged in Claude activity with Undo.' : 'Dry run — nothing written. Re-run with --apply.')
+  },
+
+  async templates(ctx, args) { await listItems(ctx, 'templates', args) },
+  async recipes(ctx, args) { await listItems(ctx, 'recipes', args) },
+
+  async checkins(ctx, args) {
+    const list = await readBlob(ctx, 'checkins')
+    if (!Array.isArray(list)) fail('Check-ins are not a list')
+    if (args.includes('--json')) { console.log(JSON.stringify(list, null, 2)); return }
+    for (const c of [...list].sort((a, b) => String(a.date).localeCompare(String(b.date))))
+      console.log(`${c.date}  ${c.weight} kg  ${c.timing || ''} ${c.mood || ''}${c.notes ? ' — ' + c.notes : ''}`)
+    console.log(`${list.length} check-ins`)
+  },
+
+  async 'set-item'(ctx, args) {
+    const [area, key, json] = args.filter(a => !a.startsWith('--'))
+    if (!AREAS.includes(area) || !key || json == null) fail("Usage: set-item templates|recipes|checkins <key> '<json>'|null [--apply] [--confirmed]")
+    const item = json === 'null' ? null : parseJson(json)
+    const apply = args.includes('--apply'), confirmed = args.includes('--confirmed')
+    if (apply) requireEdit(ctx)
+    const { data, error } = await ctx.supa.rpc('nutrilog_set_item', { owner: ctx.owner, profile: ctx.profile, area, item_key: key, item, confirmed, dry_run: !apply })
+    if (error) fail(error.code === 'PGRST202' ? 'nutrilog_set_item not found — the user runs the "2026-12-03 (later)" SQL.' : error.message)
+    if (!data.changed) { console.log('Nothing changes — the item is already like that.'); return }
+    console.log(`${data.action} ${area} ${key}`)
+    console.log('  before: ' + JSON.stringify(data.before))
+    console.log('  after:  ' + JSON.stringify(data.after))
+    if (data.asks.length) console.log(`Needs the user's OK: ${data.asks.join('; ')}${apply ? '' : ' (then --apply --confirmed)'}`)
+    console.log(apply ? 'Applied — logged in Claude activity with Undo.' : 'Dry run — nothing written. Re-run with --apply.')
+  },
+}
+commands['set-goal'] = commands['set-settings']
+
+const AREAS = ['templates', 'recipes', 'checkins']
+
+async function readBlob(ctx, area) {
+  const { data, error } = await ctx.supa.from('nutrilog_' + area).select('data').eq('user_id', ctx.owner).eq('profile_id', ctx.profile).maybeSingle()
+  if (error) fail(error.message)
+  if (!data) fail(`${area} not visible — the user runs the "2026-12-03 (later)" SQL (or this profile has none saved).`)
+  return data.data
+}
+
+async function listItems(ctx, area, args) {
+  const map = (await readBlob(ctx, area)) || {}
+  const text = (args.find(a => !a.startsWith('--')) || '').toLowerCase()
+  const items = Object.values(map).filter(t => !text || String(t.name || '').toLowerCase().includes(text))
+  if (args.includes('--json')) { console.log(JSON.stringify(items, null, 2)); return }
+  for (const t of items) {
+    const list = t.meals || t.ingredients || []
+    const kcal = Math.round(list.reduce((s, x) => s + (+x.kcal || 0), 0))
+    console.log(`${t.id}  ${t.name}  · ${list.length} ${area === 'templates' ? 'foods' : 'ingredients'} · ${kcal} kcal${t.batchWeight ? ` · batch ${t.batchWeight} g` : ''}`)
+  }
+  console.log(`${items.length} ${area}`)
+}
+
+const GOAL_NAMES = { recomp: 'Body Recomposition', '-200': 'Gentle Loss (−200)', '-500': 'Fat Loss (−500)', 0: 'Maintenance', 300: 'Lean Bulk (+300)' }
+
+async function readSettings(ctx) {
+  const { data, error } = await ctx.supa.from('nutrilog_settings').select('data').eq('user_id', ctx.owner).eq('profile_id', ctx.profile).maybeSingle()
+  if (error) fail(error.message)
+  if (!data) fail('Settings not visible — the user runs the 2026-12-03 SQL (or this profile has no saved settings).')
+  return data.data || {}
 }
 
 const [cmd, ...args] = process.argv.slice(2)

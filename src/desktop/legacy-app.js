@@ -617,6 +617,38 @@ if (IS_ELECTRON) {
     window.electronAPI.onMenuPullCloud(() => pullFromSupabase());
 }
 
+// Claude (or the phone) may change settings, templates, recipes or check-ins while
+// this window is open. Re-read just those on focus and every minute and show them.
+// Settings are left alone while the Settings form has unsaved edits (its save
+// would otherwise write the stale form over the newer values).
+let _blobCheckAt=0;
+async function takeBlobsFromCloud(force){
+  if(!_supaUser||_pullInProgress||!window.NutriCloud?.refreshBlobs)return;
+  if(!force&&Date.now()-_blobCheckAt<15000)return;
+  _blobCheckAt=Date.now();
+  try{
+    const formDirty=_piDirty||_mtDirty;
+    const changed=await window.NutriCloud.refreshBlobs({skip:formDirty?['nutrilog_settings']:[]});
+    if(!changed.length)return;
+    if(changed.includes('nutrilog_settings')){
+      await loadSettings();
+      try{dayNotes=(await Store.get('nutrilog_daynotes'))||{};}catch{}
+      updateCalc();updateMacroCalc();buildRings();buildSidebarRows();render();
+    }
+    if(changed.includes('nutrilog_templates')){
+      mealTemplates=(await Store.get('nutrilog_templates'))||{};
+      tplOrder=tplOrder.filter(id=>mealTemplates[id]);
+      Object.keys(mealTemplates).forEach(id=>{if(!tplOrder.includes(id))tplOrder.push(id);});
+      renderQuickTemplates();renderTplSuggestion();
+    }
+    if(changed.includes('nutrilog_recipes')){_recipes=(await Store.get('nutrilog_recipes'))||{};renderRecipes();}
+    // check-ins are read from the store each time they're shown
+    if(!formDirty)setTimeout(()=>{if(typeof clearDirty==='function')clearDirty();},0);
+  }catch(e){console.warn('Settings refresh failed',e);}
+}
+window.addEventListener('focus',()=>takeBlobsFromCloud());
+setInterval(()=>{if(!document.hidden)takeBlobsFromCloud(true);},60000);
+
 // Coming back to the window: show whatever other devices saved meanwhile.
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&_supaUser)pullFromSupabase().catch(e=>console.warn('Resume refresh failed',e));
@@ -4542,7 +4574,7 @@ function updateCalc(){
   const w=+document.getElementById('s-weight').value||77;
   const h=+document.getElementById('s-height').value||191;
   const bf=+document.getElementById('s-bodyfat')?.value||16;
-  const goalWt=+document.getElementById('s-goalwt')?.value||74;
+  const goalWt=+document.getElementById('s-goalwt')?.value||w; // blank = no weight goal
   const weeks=Math.max(4,+document.getElementById('s-weeks')?.value||20);
   const lifetime=document.getElementById('s-lifetime')?.checked;
   const goal=document.getElementById('s-goal')?.value||'recomp';
@@ -4626,10 +4658,10 @@ function updateFatHint(cholMgmt){
   const hint=document.getElementById('fat-hint');
   const infoBtn=document.getElementById('fat-info-btn');
   if(hint)hint.textContent=cholMgmt
-    ?'Streak: Min ≤ fat ≤ Max  |  AHA cholesterol management: ~20% kcal, max 65g'
+    ?'Streak: Min ≤ fat ≤ Max  |  Cholesterol: fat mostly unsaturated, sat fat ≤ 6% kcal (AHA)'
     :'Streak: Min ≤ fat ≤ Max  |  Standard: 25–35% of calories';
   if(infoBtn)infoBtn.dataset.tip=cholMgmt
-    ?'Cholesterol management mode: Fat limited to ~20% of calories (AHA 2021 guidelines). Max 65g/day. Fat is not overridden when recalculating from weight.'
+    ?'Cholesterol management mode: AHA (2021) sets no total-fat cap — it limits SATURATED fat to 5–6% of calories when lowering LDL, with total fat 20–35% from mostly unsaturated sources. Your fat target is kept as set; it is not overridden when recalculating from weight.'
     :'Standard mode: Fat set to 30% of calories. Auto-recalculates with weight changes. Range: 20–35% of calories.';
 }
 function onCholesterolToggle(){
@@ -4686,7 +4718,7 @@ async function getAvgWeight(){
 }
 
 // Recalculate protein/carbs/fiber targets from body weight using evidence-based formulas.
-// Fat is NOT recalculated — it stays medically constrained (AHA cholesterol limit).
+// Fat is NOT recalculated — kept as the user set it (AHA limits saturated fat, 5–6% kcal, not total fat).
 async function recalcMacrosFromWeight(kg){
   if(!kg||kg<30||kg>300){toast('Invalid weight for macro recalc','err');return;}
   const kcal=+(document.getElementById('s-kcal-display')?.value||0)||TGT.kcal||2552;
@@ -4796,7 +4828,7 @@ function updateMacroCalc(){
   try{
     const w=+document.getElementById('s-weight').value||77;
     const bf=+document.getElementById('s-bodyfat').value||16;
-    const goalWt=+document.getElementById('s-goalwt').value||74;
+    const goalWt=+document.getElementById('s-goalwt').value||w;
     const weeks=Math.max(4,+document.getElementById('s-weeks').value||20);
     const lbm=w*(1-bf/100);
     const fatToLose=Math.max(0,w-Math.max(goalWt,lbm));
@@ -4828,7 +4860,7 @@ function saveSettings(){
     weight:+document.getElementById('s-weight').value,
     gender:document.getElementById('s-gender').value,
     bodyfat:+document.getElementById('s-bodyfat')?.value||16,
-    goalwt:+document.getElementById('s-goalwt')?.value||74,
+    goalwt:+document.getElementById('s-goalwt')?.value||null, // blank stays blank (was saved as 74)
     weeks:+document.getElementById('s-weeks')?.value||20,
     planStartDate:document.getElementById('s-planstart')?.value||null,
     activity:act, goal,

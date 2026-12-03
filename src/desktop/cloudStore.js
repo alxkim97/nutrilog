@@ -431,6 +431,25 @@ export const NutriCloud = {
     S = await loadProfile(profileId)
   },
 
+  // Re-read settings, templates, recipes and check-ins only (Claude or the phone may
+  // have changed them; they have no live updates). Adopts the cloud's copy as this
+  // window's base, except for `skip` keys (e.g. settings while the form has unsaved
+  // edits: a stale form saved over a newer base would undo the other side's change).
+  // Returns the keys that changed.
+  refreshBlobs({ skip = [] } = {}) {
+    return serialize(async () => {
+      if (!S || pending.size) return []
+      const pid = profileId, changed = []
+      for (const [key, def] of Object.entries(BLOBS)) {
+        if (skip.includes(key)) continue
+        const remote = (await readBlob(def.table, pid)) ?? def.empty
+        if (pid !== profileId) return []
+        if (!same(remote, S[def.field])) { S[def.field] = remote; changed.push(key) }
+      }
+      return changed
+    })
+  },
+
   // cb({ dates: ['YYYY-MM-DD', …], foods: bool }) after another device changes something.
   onRemoteChange(cb) { listeners.add(cb); return () => listeners.delete(cb) },
 

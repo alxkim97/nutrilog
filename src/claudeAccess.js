@@ -43,7 +43,70 @@ async function addDelegate(email, profileId) {
 const BOOKKEEPING = ['id', 'user_id', 'created_at', 'updated_at']
 const strip = (row, keys) => Object.fromEntries(Object.entries(row || {}).filter(([k]) => !keys.includes(k)))
 
+// Settings changes (nutrilog_set_settings / nutrilog_set_goal) log only the keys that changed. Undo puts those
+// back — but only if none of them was changed again since, so it never
+// overwrites a newer edit of yours.
+async function undoGoal(entry) {
+  const sel = () => supa.from('nutrilog_settings').select('data').eq('user_id', entry.owner_id).eq('profile_id', entry.profile_id)
+  const { data: row, error } = await sel().maybeSingle()
+  if (error) throw error
+  if (!row) throw new Error('Those settings no longer exist')
+  const cur = { ...(row.data || {}) }
+  const after = entry.after || {}, before = entry.before || {}
+  const since = Object.keys(after).filter(k => JSON.stringify(cur[k]) !== JSON.stringify(after[k]))
+  if (since.length) throw new Error(`Changed again since (${since.join(', ')}) — change it in Settings instead`)
+  for (const k of Object.keys(after)) { if (k in before) cur[k] = before[k]; else delete cur[k] }
+  cur.savedAt = new Date().toISOString()
+  const { error: e2 } = await supa.from('nutrilog_settings').update({ data: cur, updated_at: cur.savedAt })
+    .eq('user_id', entry.owner_id).eq('profile_id', entry.profile_id)
+  if (e2) throw e2
+}
+
+// Templates / recipes (maps by id) and check-ins (a list, keyed by date), changed one
+// item at a time by nutrilog_set_item. Undo puts the item back as it was — only if
+// it is still exactly what Claude left, so a newer edit of yours is never overwritten.
+const ITEM_TABLES = ['nutrilog_templates', 'nutrilog_recipes', 'nutrilog_checkins']
+const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const sameItem = (a, b) => sameJson(a && { ...a, updatedAt: undefined }, b && { ...b, updatedAt: undefined })
+
+async function undoItem(entry) {
+  const sel = () => supa.from(entry.tbl).select('data').eq('user_id', entry.owner_id).eq('profile_id', entry.profile_id)
+  const { data: row, error } = await sel().maybeSingle()
+  if (error) throw error
+  if (!row) throw new Error('That list no longer exists')
+  const key = entry.item_key, before = entry.before || null, after = entry.after || null
+  const changed = new Error('Changed again since — change it in the app instead')
+  let next
+  if (entry.tbl === 'nutrilog_checkins') {
+    const list = Array.isArray(row.data) ? [...row.data] : []
+    const i = list.findIndex(c => c?.date === key)
+    if (after) {
+      if (i < 0 || !sameItem(list[i], after)) throw changed
+      if (before) list[i] = before; else list.splice(i, 1)
+    } else {
+      if (i >= 0) throw new Error('A check-in at that time exists again')
+      list.push(before)
+      list.sort((a, b) => String(a?.date).localeCompare(String(b?.date)))
+    }
+    next = list
+  } else {
+    const map = { ...(row.data || {}) }
+    if (after ? !sameItem(map[key], after) : map[key] !== undefined) throw after ? changed : new Error('It exists again (same id)')
+    if (before) map[key] = before; else delete map[key]
+    next = map
+  }
+  const { error: e2 } = await supa.from(entry.tbl).update({ data: next, updated_at: new Date().toISOString() })
+    .eq('user_id', entry.owner_id).eq('profile_id', entry.profile_id)
+  if (e2) throw e2
+}
+
 async function undoEntry(entry) {
+  if (entry.tbl === 'nutrilog_settings' || ITEM_TABLES.includes(entry.tbl)) {
+    await (entry.tbl === 'nutrilog_settings' ? undoGoal(entry) : undoItem(entry))
+    const { error } = await supa.from('nutrilog_delegate_log').update({ undone_at: new Date().toISOString() }).eq('id', entry.id)
+    if (error) throw error
+    return
+  }
   if (!TABLES.includes(entry.tbl)) throw new Error('Unknown table in the log')
   const t = supa.from(entry.tbl)
   if (entry.action === 'insert') {
@@ -71,7 +134,41 @@ function fmtUntil(iso) {
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}`
 }
 
+const GOAL_LABELS = { goal: 'goal', goalwt: 'target weight', weeks: 'weeks', planStartDate: 'plan start', lifetime: 'lifetime',
+  bodyfat: 'body fat %', kcalTarget: 'kcal target', kcalMin: 'kcal min', kcalMax: 'kcal max', macroCustomized: 'custom macros',
+  activity: 'activity ×', weight: 'weight', height: 'height', age: 'age', satFatPct: 'sat fat % kcal', addedSugarCap: 'added sugar cap',
+  cholesterolManagement: 'cholesterol mgmt', checkinFreq: 'check-in every (days)', dayNotes: 'day notes' }
+const VALUE_KEYS = new Set(['dayNotes', 'macroOrder', 'streakOrder', 'streakMacros', 'templateOrder', 'widgetHide'])
+const GOAL_MODES = { recomp: 'Recomp', '-200': 'Gentle Loss', '-500': 'Fat Loss', 0: 'Maintenance', 300: 'Lean Bulk' }
+const goalVal = (k, v) => v == null ? '–' : k === 'goal' ? (GOAL_MODES[v] || v) : typeof v === 'boolean' ? (v ? 'on' : 'off') : typeof v === 'object' ? JSON.stringify(v) : v
+
+function describeGoal(entry) {
+  const before = entry.before || {}, after = entry.after || {}
+  const parts = Object.keys(after).filter(k => k !== 'macroCustomized')
+    .map(k => VALUE_KEYS.has(k) ? escapeHtml(GOAL_LABELS[k] || k)
+      : `${escapeHtml(GOAL_LABELS[k] || k)} ${escapeHtml(String(goalVal(k, before[k])))}→${escapeHtml(String(goalVal(k, after[k])))}`)
+  return `Changed <strong>settings</strong> <span class="ca-dim">(${escapeHtml(entry.profile_id || '')})</span> <span class="ca-dim">— ${parts.join(', ')}</span>`
+}
+
+const ITEM_KIND = { nutrilog_templates: 'template', nutrilog_recipes: 'recipe', nutrilog_checkins: 'check-in' }
+
+function describeItem(entry) {
+  const item = entry.after || entry.before || {}
+  const verb = { insert: 'Added', update: 'Edited', delete: 'Deleted' }[entry.action] || entry.action
+  const kind = ITEM_KIND[entry.tbl]
+  if (entry.tbl === 'nutrilog_checkins') {
+    const when = item.date ? new Date(item.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : entry.item_key
+    const was = entry.action === 'update' && entry.before?.weight !== entry.after?.weight ? ` <span class="ca-dim">— ${escapeHtml(String(entry.before?.weight))}→${escapeHtml(String(entry.after?.weight))} kg</span>` : ''
+    return `${verb} ${kind} <strong>${escapeHtml(String(item.weight ?? ''))} kg</strong> <span class="ca-dim">(${escapeHtml(when)})</span>${was}`
+  }
+  const list = item.meals || item.ingredients || []
+  const kcal = Math.round(list.reduce((t, x) => t + (+x.kcal || 0), 0))
+  return `${verb} ${kind} <strong>${escapeHtml(item.name || entry.item_key || '')}</strong> <span class="ca-dim">· ${list.length} ${entry.tbl === 'nutrilog_recipes' ? 'ingredients' : 'foods'} · ${kcal} kcal</span>`
+}
+
 function describe(entry) {
+  if (entry.tbl === 'nutrilog_settings') return describeGoal(entry)
+  if (ITEM_KIND[entry.tbl]) return describeItem(entry)
   const row = entry.after || entry.before || {}
   const verb = { insert: 'Added', update: 'Edited', delete: 'Deleted' }[entry.action] || entry.action
   const kind = entry.tbl === 'nutrilog_foods' ? 'food' : 'entry'
@@ -168,7 +265,7 @@ export async function renderClaudeAccess(el, opts) {
 
   if (!d) {
     el.innerHTML = `
-      <p>Let Claude log and fix entries and foods through its <strong>own</strong> account — never your login. It can only read until you open an editing window, and every change is listed here with Undo.</p>
+      <p>Let Claude log and fix entries and foods, and adjust your settings, templates, recipes and check-ins, through its <strong>own</strong> account — never your login. It can only read until you open an editing window, and every change is listed here with Undo.</p>
       <ol>
         <li>Use the helper account you made for Coin, or make one (sign out → Create one, e.g. <span class="mono">you+claude@gmail.com</span>).</li>
         <li>Enter its email below. Access covers <strong>${escapeHtml(profileName || profileId)}</strong> and the food database.</li>
@@ -224,7 +321,7 @@ export async function renderClaudeAccess(el, opts) {
         : btn.dataset.window === '24h' ? new Date(now.getTime() + 24 * 3600e3)
         : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
       const note = el.querySelector('#caNote')?.value.trim() || null
-      if (!(await confirm(`Let Claude add, edit and delete ${d.profile_id}'s entries and foods until ${fmtUntil(until.toISOString())}? Every change is listed here with Undo.`, 'Allow'))) return
+      if (!(await confirm(`Let Claude add, edit and delete ${d.profile_id}'s entries, foods, settings, templates, recipes and check-ins until ${fmtUntil(until.toISOString())}? Every change is listed here with Undo.`, 'Allow'))) return
       run(btn, () => updateDelegate(d.delegate_id, { edit_until: until.toISOString(), edit_note: note }), 'Editing on')
     }
   })
@@ -252,7 +349,7 @@ export function createClaudeBanner({ onOpenLog, onStopped, toast }) {
     if (!isOpen(d)) { el.hidden = true; el.innerHTML = ''; return }
     el.hidden = false
     el.innerHTML = `
-      <span>Claude can edit your entries and foods until <strong>${fmtUntil(d.edit_until)}</strong>${d.edit_note ? `<span class="ca-dim">${escapeHtml(d.edit_note)}</span>` : ''}</span>
+      <span>Claude can edit your entries, foods, settings, templates, recipes and check-ins until <strong>${fmtUntil(d.edit_until)}</strong>${d.edit_note ? `<span class="ca-dim">${escapeHtml(d.edit_note)}</span>` : ''}</span>
       <span class="ca-banner-actions">
         ${onOpenLog ? '<button type="button" class="ca-banner-log" data-act="log">Activity</button>' : ''}
         <button type="button" class="ca-banner-stop" data-act="stop">Stop</button>

@@ -533,3 +533,567 @@ select policyname from pg_policies where schemaname = 'public' and tablename = '
 select id, public, file_size_limit from storage.buckets where id = 'nutrilog-photos';
 select policyname from pg_policies where schemaname = 'storage' and policyname like 'nutrilog photos%';
 ```
+
+## 2026-12-03 — Claude goals (weight goal + daily targets)
+
+Lets Claude read and change **the connected profile's** goal and daily targets (only `alex` is ever
+connected). Same rules as entries and foods:
+
+- **Connected** — the helper can read that profile's settings row. It cannot write it directly.
+- **Editing window** — only then may it change goals, and only through `nutrilog_set_goal`, which
+  accepts these keys and nothing else: `goal` (recomp, -200, -500, 0, 300), `goalwt` 40–150,
+  `weeks` 4–104, `planStartDate` (within a year of today), `lifetime`, `bodyfat` 5–40,
+  `kcalMin`/`kcalMax` 1,200–4,500 (min < max, gap ≤ 800), protein 60–300 g, carbs 50–600 g,
+  fat 30–150 g, fibre 15–70 g (each min ≤ target ≤ max; `proteinMax` may be empty), and
+  `kcalTarget` 1,200–4,500 (the helper sends the desktop formula's value after a goal change, so
+  the phone shows the new target without a desktop save).
+- It **stops and asks you** (refuses unless you said yes in chat) for: kcalMin or kcalTarget under 1,500, a target
+  weight more than 15 kg from your saved weight, protein under 1.6 g/kg, or more fat while
+  cholesterol management is on.
+- Changing any macro also switches on "custom macros", so the desktop doesn't recalculate them away.
+- Every change is logged (before/after of the changed keys) for the Claude activity page and Undo.
+
+Paste only this block. Safe to re-run; nothing existing is changed or removed.
+
+```sql
+-- 1. The activity log can also hold settings changes (no row id; the profile instead).
+alter table public.nutrilog_delegate_log alter column row_id drop not null;
+alter table public.nutrilog_delegate_log add column if not exists profile_id text;
+
+-- 2. The helper may READ the connected profile's settings while connected. No write policy:
+--    it changes goals only through nutrilog_set_goal below.
+drop policy if exists "delegate read" on public.nutrilog_settings;
+create policy "delegate read" on public.nutrilog_settings for select to authenticated
+  using (profile_id <> 'shared' and nutrilog_can_read(user_id, profile_id));
+
+-- 3. Check and apply a goal change. dry_run (the default) checks and returns before/after
+--    without writing; confirmed = the user said yes to the "asks".
+create or replace function public.nutrilog_set_goal(
+  owner uuid, profile text, patch jsonb, confirmed boolean default false, dry_run boolean default true)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  limits constant jsonb := '{
+    "goalwt":[40,150], "weeks":[4,104], "bodyfat":[5,40], "kcalTarget":[1200,4500],
+    "kcalMin":[1200,4500], "kcalMax":[1200,4500],
+    "protein":[60,300], "proteinMin":[60,300], "proteinMax":[60,300],
+    "carbs":[50,600], "carbsMin":[50,600], "carbsMax":[50,600],
+    "fat":[30,150], "fatMin":[30,150], "fatMax":[30,150],
+    "fiber":[15,70], "fiberMin":[15,70], "fiberMax":[15,70]}';
+  macro_keys constant text[] := array['protein','proteinMin','proteinMax','carbs','carbsMin','carbsMax',
+    'fat','fatMin','fatMax','fiber','fiberMin','fiberMax'];
+  r record; n numeric; d date; m text; t numeric; lo numeric; hi numeric; wt numeric;
+  cur jsonb; nxt jsonb;
+  v_before jsonb := '{}'; v_after jsonb := '{}';
+  asks text[] := '{}';
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if profile is null or profile = 'shared' then raise exception 'Pick a profile'; end if;
+  if dry_run then
+    if not nutrilog_can_read(owner, profile) then raise exception 'Not connected to this profile'; end if;
+  elsif not nutrilog_can_edit(owner, profile) then
+    raise exception 'Editing is off — ask the user to open an editing window';
+  end if;
+  if jsonb_typeof(patch) is distinct from 'object' or patch = '{}'::jsonb then
+    raise exception 'patch must be a non-empty JSON object';
+  end if;
+
+  -- Each key on its own: whitelist, type, range.
+  for r in select key, value from jsonb_each(patch) loop
+    if r.key = 'goal' then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') not in ('recomp','-200','-500','0','300') then
+        raise exception 'goal must be one of recomp, -200, -500, 0, 300';
+      end if;
+    elsif r.key = 'planStartDate' then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') !~ '^\d{4}-\d{2}-\d{2}$' then
+        raise exception 'planStartDate must be YYYY-MM-DD';
+      end if;
+      d := (r.value #>> '{}')::date;
+      if d not between current_date - 365 and current_date + 365 then
+        raise exception 'planStartDate must be within a year of today';
+      end if;
+    elsif r.key = 'lifetime' then
+      if jsonb_typeof(r.value) <> 'boolean' then raise exception 'lifetime must be true or false'; end if;
+    elsif limits ? r.key then
+      if r.key = 'proteinMax' and jsonb_typeof(r.value) = 'null' then continue; end if;
+      if jsonb_typeof(r.value) <> 'number' then raise exception '% must be a number', r.key; end if;
+      n := (r.value #>> '{}')::numeric;
+      if n not between (limits -> r.key ->> 0)::numeric and (limits -> r.key ->> 1)::numeric then
+        raise exception '% must be % to %', r.key, limits -> r.key ->> 0, limits -> r.key ->> 1;
+      end if;
+      if r.key = 'weeks' and n <> trunc(n) then raise exception 'weeks must be a whole number'; end if;
+    else
+      raise exception 'Claude may not change "%"', r.key;
+    end if;
+  end loop;
+
+  select data into cur from nutrilog_settings where user_id = owner and profile_id = profile for update;
+  if not found then raise exception 'No settings saved for this profile yet'; end if;
+  cur := coalesce(cur, '{}');
+  nxt := cur || patch;
+  if patch ?| macro_keys then nxt := nxt || '{"macroCustomized": true}'; end if;
+
+  -- Values that belong together.
+  if patch ?| array['kcalMin','kcalMax'] then
+    lo := (nxt ->> 'kcalMin')::numeric; hi := (nxt ->> 'kcalMax')::numeric;
+    if lo is null or hi is null then raise exception 'Set both kcalMin and kcalMax'; end if;
+    if lo >= hi then raise exception 'kcalMin must be below kcalMax'; end if;
+    if hi - lo > 800 then raise exception 'kcal range is wider than 800'; end if;
+    if lo < 1500 then asks := asks || format('kcalMin %s is under 1,500', lo); end if;
+  end if;
+  if patch ? 'kcalTarget' and (nxt ->> 'kcalTarget')::numeric < 1500 then
+    asks := asks || format('kcalTarget %s is under 1,500', nxt ->> 'kcalTarget');
+  end if;
+  foreach m in array array['protein','carbs','fat','fiber'] loop
+    if patch ?| array[m, m || 'Min', m || 'Max'] then
+      t := (nxt ->> m)::numeric; lo := (nxt ->> (m || 'Min'))::numeric; hi := (nxt ->> (m || 'Max'))::numeric;
+      if lo > t or t > hi or lo > hi then
+        raise exception '% must sit in its range: min % / target % / max %', m, lo, t, hi;
+      end if;
+    end if;
+  end loop;
+
+  -- Allowed, but only after the user says yes.
+  wt := nullif((nxt ->> 'weight')::numeric, 0);
+  if patch ? 'goalwt' and wt is not null and abs((nxt ->> 'goalwt')::numeric - wt) > 15 then
+    asks := asks || format('target weight %s kg is more than 15 kg from the saved weight %s kg', nxt ->> 'goalwt', wt);
+  end if;
+  if patch ? 'protein' and wt is not null and (nxt ->> 'protein')::numeric < 1.6 * wt then
+    asks := asks || format('protein %s g is under 1.6 g/kg (%s g)', nxt ->> 'protein', round(1.6 * wt));
+  end if;
+  if patch ?| array['fat','fatMax'] and (cur ->> 'cholesterolManagement')::boolean is true
+     and ((nxt ->> 'fat')::numeric > (cur ->> 'fat')::numeric or (nxt ->> 'fatMax')::numeric > (cur ->> 'fatMax')::numeric) then
+    asks := asks || 'fat goes up while cholesterol management is on'::text;
+  end if;
+
+  -- What actually changes (keys that were absent before are left out of v_before).
+  for r in select key, value from jsonb_each(nxt) loop
+    if cur -> r.key is distinct from r.value then
+      if cur ? r.key then v_before := v_before || jsonb_build_object(r.key, cur -> r.key); end if;
+      v_after := v_after || jsonb_build_object(r.key, r.value);
+    end if;
+  end loop;
+
+  if dry_run or v_after = '{}'::jsonb then
+    return jsonb_build_object('dry_run', dry_run, 'changed', v_after <> '{}'::jsonb,
+      'before', v_before, 'after', v_after, 'asks', to_jsonb(asks));
+  end if;
+  if cardinality(asks) > 0 and not confirmed then
+    raise exception 'Needs the user''s OK first: %', array_to_string(asks, '; ');
+  end if;
+
+  nxt := nxt || jsonb_build_object('savedAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+  update nutrilog_settings set data = nxt, updated_at = now() where user_id = owner and profile_id = profile;
+  insert into nutrilog_delegate_log (owner_id, actor_id, tbl, action, row_id, profile_id, before, after)
+    values (owner, auth.uid(), 'nutrilog_settings', 'update', null, profile, v_before, v_after);
+  return jsonb_build_object('dry_run', false, 'changed', true, 'before', v_before, 'after', v_after, 'asks', to_jsonb(asks));
+end $$;
+revoke all on function public.nutrilog_set_goal(uuid, text, jsonb, boolean, boolean) from public, anon;
+grant execute on function public.nutrilog_set_goal(uuid, text, jsonb, boolean, boolean) to authenticated;
+```
+
+**Check (read-only).** Expect `delegate read` and `own rows` on `nutrilog_settings`; one
+`nutrilog_set_goal` row; `row_id` nullable = YES and a `profile_id` column.
+
+```sql
+select policyname from pg_policies where schemaname = 'public' and tablename = 'nutrilog_settings' order by 1;
+select proname, pg_get_function_identity_arguments(oid) from pg_proc where proname = 'nutrilog_set_goal';
+select column_name, is_nullable from information_schema.columns
+where table_schema = 'public' and table_name = 'nutrilog_delegate_log' and column_name in ('row_id', 'profile_id');
+```
+
+## 2026-12-03 (later) — Claude reaches everything in its profile
+
+Widens "Claude goals" to the rest of the **connected profile** (`alex`): every setting, plus
+templates, recipes and check-ins. Same rules — connected = read, editing window = write, every
+change logged with Undo. Writes go only through two checked functions, one item at a time (never a
+whole record, so nothing else in it can be wiped):
+
+- `nutrilog_set_settings` — any setting except `savedAt` (stamped here) and `deletedDates` (sync
+  internals). Body stats have ranges (weight 40–150, height 140–220, age 15–90), `activity` must be
+  a desktop dropdown value (1.2 / 1.375 / 1.55 / 1.725 / 1.9), display settings are type-checked,
+  `dayNotes` merge per date (null deletes a note). Unknown keys are refused. Asks first (as
+  before, plus): weight more than 5 kg from the saved weight, a gender change, switching
+  cholesterol management off, more fat or saturated fat while it is on.
+- `nutrilog_set_item` — add / replace / delete one template (`tpl_…`), recipe (`r_…`) or check-in
+  (keyed by its date stamp). Shape-checked; check-in weight 40–150, not in the future, asks if it is
+  more than 5 kg from the saved weight.
+- The log gets an `item_key` column (template/recipe id, check-in date).
+- `nutrilog_set_goal` stays until the next release, then can be dropped.
+
+Paste only this block. Safe to re-run; nothing existing is changed or removed.
+
+```sql
+-- 1. The activity log names the item (template/recipe id, check-in date).
+alter table public.nutrilog_delegate_log add column if not exists item_key text;
+
+-- 2. The helper may READ the connected profile's templates, recipes and check-ins while
+--    connected. No write policies: it changes them only through nutrilog_set_item below.
+drop policy if exists "delegate read" on public.nutrilog_templates;
+create policy "delegate read" on public.nutrilog_templates for select to authenticated
+  using (profile_id <> 'shared' and nutrilog_can_read(user_id, profile_id));
+drop policy if exists "delegate read" on public.nutrilog_recipes;
+create policy "delegate read" on public.nutrilog_recipes for select to authenticated
+  using (profile_id <> 'shared' and nutrilog_can_read(user_id, profile_id));
+drop policy if exists "delegate read" on public.nutrilog_checkins;
+create policy "delegate read" on public.nutrilog_checkins for select to authenticated
+  using (profile_id <> 'shared' and nutrilog_can_read(user_id, profile_id));
+
+-- 3. Settings: every key except savedAt (set here) and deletedDates (sync internals).
+--    dry_run (the default) checks and returns before/after without writing;
+--    confirmed = the user said yes to the "asks".
+create or replace function public.nutrilog_set_settings(
+  owner uuid, profile text, patch jsonb, confirmed boolean default false, dry_run boolean default true)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  limits constant jsonb := '{
+    "goalwt":[40,150], "weeks":[4,104], "bodyfat":[5,40], "kcalTarget":[1200,4500],
+    "kcalMin":[1200,4500], "kcalMax":[1200,4500],
+    "protein":[60,300], "proteinMin":[60,300], "proteinMax":[60,300],
+    "carbs":[50,600], "carbsMin":[50,600], "carbsMax":[50,600],
+    "fat":[30,150], "fatMin":[30,150], "fatMax":[30,150],
+    "fiber":[15,70], "fiberMin":[15,70], "fiberMax":[15,70],
+    "weight":[40,150], "height":[140,220], "age":[15,90],
+    "satFatPct":[3,15], "addedSugarCap":[0,100], "checkinFreq":[1,9999]}';
+  whole_keys constant text[] := array['weeks','age','checkinFreq'];
+  bool_keys constant text[] := array['lifetime','cholesterolManagement','macroCustomized','reminderEnabled',
+    'showWeightWidget','simpleMode'];
+  macro_keys constant text[] := array['protein','proteinMin','proteinMax','carbs','carbsMin','carbsMax',
+    'fat','fatMin','fatMax','fiber','fiberMin','fiberMax'];
+  macros constant text[] := array['protein','fat','carbs','fiber'];
+  r record; e record; n numeric; d date; m text; t numeric; lo numeric; hi numeric; wt numeric;
+  cur jsonb; nxt jsonb; notes jsonb;
+  v_before jsonb := '{}'; v_after jsonb := '{}';
+  asks text[] := '{}';
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if profile is null or profile = 'shared' then raise exception 'Pick a profile'; end if;
+  if dry_run then
+    if not nutrilog_can_read(owner, profile) then raise exception 'Not connected to this profile'; end if;
+  elsif not nutrilog_can_edit(owner, profile) then
+    raise exception 'Editing is off — ask the user to open an editing window';
+  end if;
+  if jsonb_typeof(patch) is distinct from 'object' or patch = '{}'::jsonb then
+    raise exception 'patch must be a non-empty JSON object';
+  end if;
+
+  -- Each key on its own: allowed, type, range.
+  for r in select key, value from jsonb_each(patch) loop
+    if r.key = 'goal' then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') not in ('recomp','-200','-500','0','300') then
+        raise exception 'goal must be one of recomp, -200, -500, 0, 300';
+      end if;
+    elsif r.key = 'planStartDate' then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') !~ '^\d{4}-\d{2}-\d{2}$' then
+        raise exception 'planStartDate must be YYYY-MM-DD';
+      end if;
+      d := (r.value #>> '{}')::date;
+      if d not between current_date - 365 and current_date + 365 then
+        raise exception 'planStartDate must be within a year of today';
+      end if;
+    elsif r.key = any(bool_keys) then
+      if jsonb_typeof(r.value) <> 'boolean' then raise exception '% must be true or false', r.key; end if;
+    elsif r.key = 'activity' then
+      if jsonb_typeof(r.value) <> 'number' or (r.value #>> '{}')::numeric not in (1.2, 1.375, 1.55, 1.725, 1.9) then
+        raise exception 'activity must be 1.2, 1.375, 1.55, 1.725 or 1.9 (the desktop list)';
+      end if;
+    elsif r.key = 'gender' then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') not in ('M','F') then
+        raise exception 'gender must be M or F';
+      end if;
+    elsif r.key = 'displayName' then
+      if jsonb_typeof(r.value) <> 'string' or length(r.value #>> '{}') not between 1 and 40 then
+        raise exception 'displayName must be 1–40 characters';
+      end if;
+    elsif r.key in ('theme','variant') then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') !~ '^[a-z][a-z0-9-]{0,19}$' then
+        raise exception '% must be a short lowercase name', r.key;
+      end if;
+    elsif r.key = 'reminderTime' then
+      if jsonb_typeof(r.value) <> 'string' or (r.value #>> '{}') !~ '^([01]\d|2[0-3]):[0-5]\d$' then
+        raise exception 'reminderTime must be HH:MM';
+      end if;
+    elsif r.key in ('macroOrder','streakOrder') then
+      if jsonb_typeof(r.value) <> 'array' or jsonb_array_length(r.value) > 4
+         or exists (select 1 from jsonb_array_elements(r.value) x
+                    where jsonb_typeof(x) <> 'string' or (x #>> '{}') <> all(macros)) then
+        raise exception '% must list protein, fat, carbs, fiber', r.key;
+      end if;
+    elsif r.key = 'templateOrder' then
+      if jsonb_typeof(r.value) <> 'array' or jsonb_array_length(r.value) > 500
+         or exists (select 1 from jsonb_array_elements(r.value) x
+                    where jsonb_typeof(x) <> 'string' or (x #>> '{}') !~ '^tpl_[A-Za-z0-9_]{1,40}$') then
+        raise exception 'templateOrder must be a list of template ids';
+      end if;
+    elsif r.key in ('streakMacros','widgetHide') then
+      if jsonb_typeof(r.value) <> 'object'
+         or (select count(*) from jsonb_object_keys(r.value)) > 20
+         or exists (select 1 from jsonb_each(r.value) x
+                    where x.key !~ '^[A-Za-z]{1,20}$' or jsonb_typeof(x.value) <> 'boolean') then
+        raise exception '% must map short names to true/false', r.key;
+      end if;
+    elsif r.key = 'dayNotes' then
+      -- Merged per date (not replaced); a null note deletes that date's note.
+      if jsonb_typeof(r.value) <> 'object' or r.value = '{}'::jsonb then
+        raise exception 'dayNotes must be {"YYYY-MM-DD": "note" or null}';
+      end if;
+      for e in select key, value from jsonb_each(r.value) loop
+        if e.key !~ '^\d{4}-\d{2}-\d{2}$' or jsonb_typeof(e.value) not in ('string','null')
+           or length(coalesce(e.value #>> '{}', '')) > 2000 then
+          raise exception 'dayNotes must be {"YYYY-MM-DD": "note" or null}, notes up to 2,000 characters';
+        end if;
+      end loop;
+    elsif limits ? r.key then
+      if r.key = 'proteinMax' and jsonb_typeof(r.value) = 'null' then continue; end if;
+      if jsonb_typeof(r.value) <> 'number' then raise exception '% must be a number', r.key; end if;
+      n := (r.value #>> '{}')::numeric;
+      if n not between (limits -> r.key ->> 0)::numeric and (limits -> r.key ->> 1)::numeric then
+        raise exception '% must be % to %', r.key, limits -> r.key ->> 0, limits -> r.key ->> 1;
+      end if;
+      if r.key = any(whole_keys) and n <> trunc(n) then raise exception '% must be a whole number', r.key; end if;
+    else
+      raise exception 'Claude may not change "%"', r.key;
+    end if;
+  end loop;
+
+  select data into cur from nutrilog_settings where user_id = owner and profile_id = profile for update;
+  if not found then raise exception 'No settings saved for this profile yet'; end if;
+  cur := coalesce(cur, '{}');
+  nxt := cur || (patch - 'dayNotes');
+  if patch ? 'dayNotes' then
+    notes := case when jsonb_typeof(cur -> 'dayNotes') = 'object' then cur -> 'dayNotes' else '{}' end || (patch -> 'dayNotes');
+    select coalesce(jsonb_object_agg(key, value), '{}') into notes from jsonb_each(notes) where jsonb_typeof(value) <> 'null';
+    nxt := nxt || jsonb_build_object('dayNotes', notes);
+  end if;
+  if patch ?| macro_keys and not patch ? 'macroCustomized' then nxt := nxt || '{"macroCustomized": true}'; end if;
+
+  -- Values that belong together.
+  if patch ?| array['kcalMin','kcalMax'] then
+    lo := (nxt ->> 'kcalMin')::numeric; hi := (nxt ->> 'kcalMax')::numeric;
+    if lo is null or hi is null then raise exception 'Set both kcalMin and kcalMax'; end if;
+    if lo >= hi then raise exception 'kcalMin must be below kcalMax'; end if;
+    if hi - lo > 800 then raise exception 'kcal range is wider than 800'; end if;
+    if lo < 1500 then asks := asks || format('kcalMin %s is under 1,500', lo); end if;
+  end if;
+  if patch ? 'kcalTarget' and (nxt ->> 'kcalTarget')::numeric < 1500 then
+    asks := asks || format('kcalTarget %s is under 1,500', nxt ->> 'kcalTarget');
+  end if;
+  foreach m in array macros loop
+    if patch ?| array[m, m || 'Min', m || 'Max'] then
+      t := (nxt ->> m)::numeric; lo := (nxt ->> (m || 'Min'))::numeric; hi := (nxt ->> (m || 'Max'))::numeric;
+      if lo > t or t > hi or lo > hi then
+        raise exception '% must sit in its range: min % / target % / max %', m, lo, t, hi;
+      end if;
+    end if;
+  end loop;
+
+  -- Allowed, but only after the user says yes.
+  wt := nullif((nxt ->> 'weight')::numeric, 0);
+  if patch ? 'weight' and (cur ->> 'weight') is not null
+     and abs((nxt ->> 'weight')::numeric - (cur ->> 'weight')::numeric) > 5 then
+    asks := asks || format('weight %s kg is more than 5 kg from the saved %s kg', nxt ->> 'weight', cur ->> 'weight');
+  end if;
+  if patch ? 'goalwt' and wt is not null and abs((nxt ->> 'goalwt')::numeric - wt) > 15 then
+    asks := asks || format('target weight %s kg is more than 15 kg from the saved weight %s kg', nxt ->> 'goalwt', wt);
+  end if;
+  if patch ? 'protein' and wt is not null and (nxt ->> 'protein')::numeric < 1.6 * wt then
+    asks := asks || format('protein %s g is under 1.6 g/kg (%s g)', nxt ->> 'protein', round(1.6 * wt));
+  end if;
+  if patch ? 'gender' and (cur ->> 'gender') is distinct from (nxt ->> 'gender') then
+    asks := asks || format('gender %s → %s', coalesce(cur ->> 'gender', '–'), nxt ->> 'gender');
+  end if;
+  if (cur ->> 'cholesterolManagement')::boolean is true and (nxt ->> 'cholesterolManagement')::boolean is not true then
+    asks := asks || 'cholesterol management gets switched off'::text;
+  end if;
+  if (cur ->> 'cholesterolManagement')::boolean is true and (
+       (patch ?| array['fat','fatMax'] and ((nxt ->> 'fat')::numeric > (cur ->> 'fat')::numeric
+                                            or (nxt ->> 'fatMax')::numeric > (cur ->> 'fatMax')::numeric))
+       or (patch ? 'satFatPct' and (nxt ->> 'satFatPct')::numeric > (cur ->> 'satFatPct')::numeric)) then
+    asks := asks || 'fat or saturated fat goes up while cholesterol management is on'::text;
+  end if;
+
+  -- What actually changes (keys that were absent before are left out of v_before).
+  for r in select key, value from jsonb_each(nxt) loop
+    if cur -> r.key is distinct from r.value then
+      if cur ? r.key then v_before := v_before || jsonb_build_object(r.key, cur -> r.key); end if;
+      v_after := v_after || jsonb_build_object(r.key, r.value);
+    end if;
+  end loop;
+
+  if dry_run or v_after = '{}'::jsonb then
+    return jsonb_build_object('dry_run', dry_run, 'changed', v_after <> '{}'::jsonb,
+      'before', v_before, 'after', v_after, 'asks', to_jsonb(asks));
+  end if;
+  if cardinality(asks) > 0 and not confirmed then
+    raise exception 'Needs the user''s OK first: %', array_to_string(asks, '; ');
+  end if;
+
+  nxt := nxt || jsonb_build_object('savedAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+  update nutrilog_settings set data = nxt, updated_at = now() where user_id = owner and profile_id = profile;
+  insert into nutrilog_delegate_log (owner_id, actor_id, tbl, action, row_id, profile_id, before, after)
+    values (owner, auth.uid(), 'nutrilog_settings', 'update', null, profile, v_before, v_after);
+  return jsonb_build_object('dry_run', false, 'changed', true, 'before', v_before, 'after', v_after, 'asks', to_jsonb(asks));
+end $$;
+revoke all on function public.nutrilog_set_settings(uuid, text, jsonb, boolean, boolean) from public, anon;
+grant execute on function public.nutrilog_set_settings(uuid, text, jsonb, boolean, boolean) to authenticated;
+
+-- 4. Templates, recipes, check-ins: add / replace / delete ONE item.
+--    templates, recipes: item_key = the id (tpl_…, r_…).  checkins: item_key = the
+--    check-in's date stamp (as stored). item = the whole new item, or null to delete.
+create or replace function public.nutrilog_set_item(
+  owner uuid, profile text, area text, item_key text, item jsonb,
+  confirmed boolean default false, dry_run boolean default true)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  num_keys constant text[] := array['serving','amount','kcal','protein','fat','carbs','fiber','sugar','addedSugar','satFat'];
+  tbl text; cur jsonb; nxt jsonb; old_item jsonb; new_item jsonb; act text; list_key text;
+  idx int; x jsonb; k text; ts timestamptz; wt numeric;
+  asks text[] := '{}';
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if profile is null or profile = 'shared' then raise exception 'Pick a profile'; end if;
+  if dry_run then
+    if not nutrilog_can_read(owner, profile) then raise exception 'Not connected to this profile'; end if;
+  elsif not nutrilog_can_edit(owner, profile) then
+    raise exception 'Editing is off — ask the user to open an editing window';
+  end if;
+  if area is null or area not in ('templates','recipes','checkins') then
+    raise exception 'area must be templates, recipes or checkins';
+  end if;
+  tbl := 'nutrilog_' || area;
+  if item_key is null or length(item_key) not between 1 and 60 then raise exception 'item_key is missing'; end if;
+  new_item := case when item is null or jsonb_typeof(item) = 'null' then null else item end;
+  if new_item is not null then
+    if jsonb_typeof(new_item) <> 'object' then raise exception 'item must be a JSON object (or null to delete)'; end if;
+    if length(new_item::text) > 30000 then raise exception 'item is too large'; end if;
+  end if;
+
+  -- Shape checks.
+  if area in ('templates','recipes') then
+    if area = 'templates' and item_key !~ '^tpl_[A-Za-z0-9_]{1,40}$' then raise exception 'template ids look like tpl_123'; end if;
+    if area = 'recipes' and item_key !~ '^r_[A-Za-z0-9_]{1,40}$' then raise exception 'recipe ids look like r_123'; end if;
+    if new_item is not null then
+      list_key := case area when 'templates' then 'meals' else 'ingredients' end;
+      new_item := new_item || jsonb_build_object('id', item_key,
+        'updatedAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+      for k in select jsonb_object_keys(new_item) loop
+        if k <> all(array['id','name','createdAt','updatedAt', list_key]
+                    || case when area = 'recipes' then array['batchWeight','servings','notes'] else '{}'::text[] end) then
+          raise exception '% may not have "%"', area, k;
+        end if;
+      end loop;
+      if jsonb_typeof(new_item -> 'name') is distinct from 'string' or length(new_item ->> 'name') not between 1 and 120 then
+        raise exception 'needs a name (1–120 characters)';
+      end if;
+      if jsonb_typeof(new_item -> list_key) is distinct from 'array' or jsonb_array_length(new_item -> list_key) not between 1 and 100 then
+        raise exception 'needs 1–100 %', list_key;
+      end if;
+      if area = 'recipes' and new_item ? 'batchWeight' and (jsonb_typeof(new_item -> 'batchWeight') <> 'number'
+         or (new_item ->> 'batchWeight')::numeric not between 1 and 100000) then
+        raise exception 'batchWeight must be 1 to 100,000';
+      end if;
+      for x in select value from jsonb_array_elements(new_item -> list_key) loop
+        if jsonb_typeof(x) <> 'object' or jsonb_typeof(x -> 'name') is distinct from 'string' then
+          raise exception 'each of the % needs a name', list_key;
+        end if;
+        foreach k in array num_keys loop
+          if x ? k and jsonb_typeof(x -> k) not in ('number','null') then raise exception '% must be a number', k; end if;
+          if jsonb_typeof(x -> k) = 'number' and (x ->> k)::numeric not between 0 and 100000 then
+            raise exception '% must be 0 to 100,000', k;
+          end if;
+        end loop;
+      end loop;
+    end if;
+  else
+    if new_item is not null then
+      for k in select jsonb_object_keys(new_item) loop
+        if k not in ('date','weight','mood','timing','notes') then raise exception 'check-ins may not have "%"', k; end if;
+      end loop;
+      if new_item ->> 'date' is distinct from item_key then
+        raise exception 'item_key must equal the check-in''s date (to move one: delete it, then add a new one)';
+      end if;
+      begin
+        ts := item_key::timestamptz;
+      exception when others then
+        raise exception 'date must be an ISO time, e.g. 2026-12-03T01:00:00.000Z';
+      end;
+      if ts > now() + interval '1 day' or ts < '2020-01-01' then raise exception 'date must not be in the future'; end if;
+      if jsonb_typeof(new_item -> 'weight') is distinct from 'number' or (new_item ->> 'weight')::numeric not between 40 and 150 then
+        raise exception 'weight must be 40 to 150';
+      end if;
+      if (new_item ? 'mood' and (jsonb_typeof(new_item -> 'mood') <> 'string' or length(new_item ->> 'mood') > 20))
+         or (new_item ? 'timing' and (jsonb_typeof(new_item -> 'timing') <> 'string' or length(new_item ->> 'timing') > 20))
+         or (new_item ? 'notes' and (jsonb_typeof(new_item -> 'notes') <> 'string' or length(new_item ->> 'notes') > 1000)) then
+        raise exception 'mood/timing: text up to 20 characters; notes up to 1,000';
+      end if;
+      select nullif((data ->> 'weight')::numeric, 0) into wt from nutrilog_settings where user_id = owner and profile_id = profile;
+      if wt is not null and abs((new_item ->> 'weight')::numeric - wt) > 5 then
+        asks := asks || format('check-in weight %s kg is more than 5 kg from the saved %s kg', new_item ->> 'weight', wt);
+      end if;
+    end if;
+  end if;
+
+  execute format('select data from %I where user_id = $1 and profile_id = $2 for update', tbl) into cur using owner, profile;
+  if cur is null then raise exception 'No % saved for this profile yet', area; end if;
+
+  if area = 'checkins' then
+    if jsonb_typeof(cur) <> 'array' then raise exception 'check-ins are not a list'; end if;
+    select o - 1 into idx from jsonb_array_elements(cur) with ordinality c(v, o) where v ->> 'date' = item_key order by o limit 1;
+    old_item := case when idx is not null then cur -> idx end;
+    if new_item is null then
+      if idx is null then raise exception 'No check-in at %', item_key; end if;
+      nxt := cur - idx; act := 'delete';
+    elsif idx is null then
+      -- kept oldest → newest: the desktop treats the last one as the latest
+      select jsonb_agg(v order by v ->> 'date') into nxt from jsonb_array_elements(cur || jsonb_build_array(new_item)) c(v);
+      act := 'insert';
+    else
+      nxt := jsonb_set(cur, array[idx::text], new_item); act := 'update';
+    end if;
+  else
+    if jsonb_typeof(cur) <> 'object' then raise exception '% are not a map', area; end if;
+    old_item := cur -> item_key;
+    if new_item is null then
+      if old_item is null then raise exception 'No % with id %', area, item_key; end if;
+      nxt := cur - item_key; act := 'delete';
+    else
+      if old_item ? 'createdAt' and not new_item ? 'createdAt' then
+        new_item := new_item || jsonb_build_object('createdAt', old_item -> 'createdAt');
+      end if;
+      nxt := cur || jsonb_build_object(item_key, new_item);
+      act := case when old_item is null then 'insert' else 'update' end;
+    end if;
+  end if;
+
+  if (old_item - 'updatedAt') is not distinct from (new_item - 'updatedAt') then
+    return jsonb_build_object('dry_run', dry_run, 'changed', false, 'action', null, 'before', old_item, 'after', old_item, 'asks', to_jsonb(asks));
+  end if;
+  if dry_run then
+    return jsonb_build_object('dry_run', true, 'changed', true, 'action', act, 'before', old_item, 'after', new_item, 'asks', to_jsonb(asks));
+  end if;
+  if cardinality(asks) > 0 and not confirmed then
+    raise exception 'Needs the user''s OK first: %', array_to_string(asks, '; ');
+  end if;
+
+  execute format('update %I set data = $3, updated_at = now() where user_id = $1 and profile_id = $2', tbl) using owner, profile, nxt;
+  insert into nutrilog_delegate_log (owner_id, actor_id, tbl, action, row_id, profile_id, item_key, before, after)
+    values (owner, auth.uid(), tbl, act, null, profile, item_key, old_item, new_item);
+  return jsonb_build_object('dry_run', false, 'changed', true, 'action', act, 'before', old_item, 'after', new_item, 'asks', to_jsonb(asks));
+end $$;
+revoke all on function public.nutrilog_set_item(uuid, text, text, text, jsonb, boolean, boolean) from public, anon;
+grant execute on function public.nutrilog_set_item(uuid, text, text, text, jsonb, boolean, boolean) to authenticated;
+```
+
+**Check (read-only).** Expect `delegate read` + `own rows` on each of the three tables, both
+functions, and the `item_key` column.
+
+```sql
+select tablename, policyname from pg_policies where schemaname = 'public'
+  and tablename in ('nutrilog_templates', 'nutrilog_recipes', 'nutrilog_checkins') order by 1, 2;
+select proname, pg_get_function_identity_arguments(oid) from pg_proc
+  where proname in ('nutrilog_set_settings', 'nutrilog_set_item');
+select column_name from information_schema.columns
+  where table_schema = 'public' and table_name = 'nutrilog_delegate_log' and column_name = 'item_key';
+```
