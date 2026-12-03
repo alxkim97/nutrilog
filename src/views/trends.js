@@ -1,6 +1,6 @@
 import { icon } from '../icons.js'
 import { todayStr, addDays, escapeHtml, fmtNum, round1 } from '../helpers.js'
-import { MACROS, macroOrder, goalFor, dailyTotals } from '../nutrition.js'
+import { MACROS, macroOrder, goalFor, dailyTotals, streak } from '../nutrition.js'
 
 const RANGES = [7, 30, 90]
 let range = 30
@@ -21,32 +21,49 @@ export function renderTrends(container, { history, todayMeals, settings }) {
   const fiberFloor = fiberGoal.min ?? fiberGoal.target
   const rate = test => logged.length ? Math.round((logged.filter(d => test(totals.get(d))).length / logged.length) * 100) : 0
   const inRange = t => (kcalGoal.min == null || t.kcal >= kcalGoal.min) && (kcalGoal.max == null || t.kcal <= kcalGoal.max)
+  const logStreak = streak(totals, t => t.kcal > 0)
+  const proteinStreak = proteinFloor ? streak(totals, t => t.protein >= proteinFloor) : null
+  const avgKcal = avg('kcal')
+  const diff = kcalGoal.target != null ? Math.round(avgKcal - kcalGoal.target) : null
 
   container.innerHTML = `
     <header class="top-bar"><h1>Trends</h1></header>
-    <div class="segmented" id="rangeToggle">
+    <div class="segmented track" id="rangeToggle">
       ${RANGES.map(r => `<button type="button" data-r="${r}" class="${r === range ? 'active' : ''}">${r} days</button>`).join('')}
     </div>
     ${!logged.length ? `<div class="card"><div class="empty-state">No completed days logged in this period.</div></div>` : `
-    <section class="card stat-row">
-      <div class="stat"><div class="k">Avg calories</div><div class="v">${fmtNum(avg('kcal'))}</div><div class="s">${kcalGoal.target != null ? `target ${fmtNum(kcalGoal.target)}` : 'per day'}</div></div>
-      <div class="stat"><div class="k">Avg protein</div><div class="v">${Math.round(avg('protein'))}<small>g</small></div><div class="s">${proteinGoal.target != null ? `target ${Math.round(proteinGoal.target)}g` : 'per day'}</div></div>
-      <div class="stat"><div class="k">Days logged</div><div class="v">${logged.length}<small>/${range}</small></div><div class="s">${Math.round((logged.length / range) * 100)}%</div></div>
+    <section class="dark-block">
+      <div class="dark-top">
+        <div>
+          <div class="dark-k">Average calories, last ${range} days</div>
+          <div class="dark-big">${fmtNum(avgKcal)}<small> kcal</small></div>
+        </div>
+        ${kcalGoal.target != null ? `<div class="dark-side">target<br><b>${fmtNum(kcalGoal.target)}</b></div>` : ''}
+      </div>
+      <div class="dark-note">${diff == null ? '' : diff === 0 ? 'Right on target. ' : `${fmtNum(Math.abs(diff))} kcal a day ${diff > 0 ? 'above' : 'below'} target. `}Completed days only; days with nothing logged are left out.</div>
+      <div class="dark-stats">
+        <div><span>Protein</span><b>${Math.round(avg('protein'))} g</b></div>
+        <div><span>Days logged</span><b>${logged.length} / ${range}</b></div>
+      </div>
     </section>
 
-    <h2>Daily calories</h2>
-    <section class="card">${chartHtml(dates, totals, kcalGoal)}</section>
-
-    <h2>Average vs target</h2>
     <section class="card">
-      ${['kcal', ...macroOrder(settings)].map(k => avgRowHtml(k, avg(k), goalFor(settings, k))).join('')}
+      <div class="card-head"><span>Daily calories</span><span class="muted-sm">${range} days</span></div>
+      ${chartHtml(dates, totals, kcalGoal)}
     </section>
 
-    <h2>Consistency</h2>
-    <section class="card hit-grid">
-      ${hitHtml('target', 'Calories in range', rate(inRange), kcalGoal.min != null || kcalGoal.max != null)}
-      ${hitHtml('zap', 'Protein goal hit', rate(t => t.protein >= proteinFloor), proteinFloor != null)}
-      ${hitHtml('award', 'Fiber floor met', rate(t => t.fiber >= fiberFloor), fiberFloor != null)}
+    <div class="tile-grid">
+      ${tileHtml('flame', 'Logged in a row', `${logStreak} day${logStreak === 1 ? '' : 's'}`, true)}
+      ${tileHtml('target', 'Protein in a row', proteinStreak == null ? '—' : `${proteinStreak} day${proteinStreak === 1 ? '' : 's'}`, proteinStreak != null)}
+      ${tileHtml('check', 'Calories in range', rate(inRange) + '%', kcalGoal.min != null || kcalGoal.max != null)}
+      ${tileHtml('zap', 'Protein goal hit', rate(t => t.protein >= proteinFloor) + '%', proteinFloor != null)}
+      ${tileHtml('award', 'Fiber floor met', rate(t => t.fiber >= fiberFloor) + '%', fiberFloor != null)}
+      ${tileHtml('clock', 'Days logged', Math.round((logged.length / range) * 100) + '%', true)}
+    </div>
+
+    <section class="card">
+      <div class="card-head"><span>Average vs target</span></div>
+      ${['kcal', ...macroOrder(settings)].map(k => avgRowHtml(k, avg(k), goalFor(settings, k))).join('')}
     </section>
 
     <h2>Most logged</h2>
@@ -58,26 +75,25 @@ export function renderTrends(container, { history, todayMeals, settings }) {
   })
 }
 
+// Solid bars: in range purple, under light purple, over navy (History's colours).
 function chartHtml(dates, totals, goal) {
-  const W = 320, H = 140, pad = 4
+  const W = 320, H = 150
   const vals = dates.map(d => totals.get(d)?.kcal || 0)
   const scale = Math.max(goal.max || 0, (goal.target || 0) * 1.15, ...vals, 1)
-  const bw = (W - pad * 2) / dates.length
+  const bw = W / dates.length
+  const gap = dates.length > 40 ? 0.2 : 0.18
   const y = v => H - (v / scale) * H
   const bars = vals.map((v, i) => {
     if (!v) return ''
-    const cls = goal.max != null && v > goal.max ? 'over' : goal.min != null && v < goal.min ? 'under' : 'ok'
-    const h = H - y(v)
-    return `<rect class="cbar ${cls}" x="${(pad + i * bw + bw * 0.15).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw * 0.3).toFixed(1)}"><title>${dates[i]}: ${fmtNum(v)} kcal</title></rect>`
+    const cls = goal.max != null && v > goal.max ? 'over' : goal.min != null && v < goal.min ? 'under' : 'in'
+    return `<rect class="cbar ${cls}" x="${(i * bw + bw * gap / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw * (1 - gap)).toFixed(1)}" height="${(H - y(v)).toFixed(1)}" rx="${Math.min(4, bw * 0.25).toFixed(1)}"><title>${dates[i]}: ${fmtNum(v)} kcal</title></rect>`
   }).join('')
-  const band = goal.min != null && goal.max != null
-    ? `<rect class="cband" x="0" y="${y(goal.max).toFixed(1)}" width="${W}" height="${(y(goal.min) - y(goal.max)).toFixed(1)}"/>` : ''
   const target = goal.target != null ? `<line class="ctarget" x1="0" x2="${W}" y1="${y(goal.target).toFixed(1)}" y2="${y(goal.target).toFixed(1)}"/>` : ''
   const fmt = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   return `
-    <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Daily calories">${band}${target}${bars}</svg>
-    <div class="chart-axis"><span>${fmt(dates[0])}</span><span>${fmt(dates[dates.length - 1])}</span></div>
-    ${goal.min != null && goal.max != null ? `<div class="chart-legend"><i class="lg-band"></i>Target range ${fmtNum(goal.min)}–${fmtNum(goal.max)} kcal</div>` : ''}`
+    <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Daily calories">${bars}${target}</svg>
+    <div class="chart-axis"><span>${fmt(dates[0])}</span><span>${goal.target != null ? `Dashed: target ${fmtNum(goal.target)}` : ''}</span><span>${fmt(dates[dates.length - 1])}</span></div>
+    <div class="cal-legend"><span><i class="in"></i>In range</span><span><i class="under"></i>Under</span><span><i class="over"></i>Over</span></div>`
 }
 
 function avgRowHtml(key, value, goal) {
@@ -88,15 +104,15 @@ function avgRowHtml(key, value, goal) {
     <div class="bar-row">
       <div class="bar-row-top"><span class="bar-label"><i style="background:${d.color}"></i>${d.label}</span>
         <span class="bar-nums">${key === 'kcal' ? fmtNum(value) : round1(value) + d.unit}${goal.target != null ? ` / ${key === 'kcal' ? fmtNum(goal.target) : round1(goal.target) + d.unit}` : ''}</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--red)' : d.color}"></div></div>
+      <div class="bar"><div style="width:${pct}%;background:${over ? 'var(--ink)' : d.color}"></div></div>
     </div>`
 }
 
-function hitHtml(ic, label, pct, enabled) {
-  return `<div class="hit">
-    <div class="hit-ico">${icon(ic, 18)}</div>
-    <div class="hit-v">${enabled ? pct + '%' : '—'}</div>
-    <div class="hit-k">${label}</div>
+function tileHtml(ic, label, value, enabled) {
+  return `<div class="stat-tile">
+    <span class="stat-ico">${icon(ic, 16)}</span>
+    <div class="stat-v">${enabled ? value : '—'}</div>
+    <div class="stat-k">${label}</div>
   </div>`
 }
 

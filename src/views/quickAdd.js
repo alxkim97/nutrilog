@@ -12,7 +12,23 @@ const isNum = v => typeof v === 'number' && isFinite(v)
 // Also used inside a sheet (Photo inbox → Log food): then `date`/`time`/
 // `category` start from the photo, `notes` is stamped on each entry, `onLogged`
 // gets every saved entry, and `inSheet` drops the page header (the sheet has its own).
-export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLoggedStay, date: fixedDate, time: startTime, category: startCategory, notes: entryNotes = '', inSheet = false, onLogged }) {
+// The foods logged most often in one meal, each as it was last logged (so the
+// amount is the usual one). Feeds the "Usual for dinner" list on Log.
+function usualFor(history, cat, limit = 6) {
+  const byName = new Map()
+  for (const day of history || []) {
+    for (const m of day.meals || []) {
+      if (!m.name || (m.cat || 'snack') !== cat) continue
+      const stamp = `${m.date || day.date}${m.time || ''}`
+      const f = byName.get(m.name)
+      if (!f) byName.set(m.name, { n: 1, latest: m, stamp })
+      else { f.n++; if (stamp > f.stamp) { f.latest = m; f.stamp = stamp } }
+    }
+  }
+  return [...byName.values()].filter(f => f.n > 1).sort((a, b) => b.n - a.n).slice(0, limit).map(f => f.latest)
+}
+
+export function renderQuickAdd(container, { profile, foodLibrary, history = [], onSaved, onLoggedStay, onClose, date: fixedDate, time: startTime, category: startCategory, notes: entryNotes = '', inSheet = false, onLogged }) {
   let mode = 'search' // 'search' | 'custom'
   let query = ''
   let picked = null
@@ -34,49 +50,64 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
     return s
   }
 
+  const mealLabel = () => MEAL_CATEGORIES.find(c => c.id === category)?.label || 'Meal'
+
   function draw() {
     container.innerHTML = `
-      ${inSheet ? '' : '<header class="top-bar"><h1>Log food</h1></header>'}
-      <div class="segmented" id="modeToggle" role="tablist">
-        <button type="button" role="tab" data-mode="search" aria-selected="${mode === 'search'}" class="${mode === 'search' ? 'active' : ''}">${icon('search', 15)} Library</button>
-        <button type="button" role="tab" data-mode="custom" aria-selected="${mode === 'custom'}" class="${mode === 'custom' ? 'active' : ''}">${icon('pen', 15)} Custom</button>
+      ${inSheet ? '' : `
+      <header class="log-head">
+        <button class="icon-btn sq" id="logClose" type="button" aria-label="Close">${icon('x', 20)}</button>
+        <h1>Log food</h1>
+        <input id="timeInput" class="time-pill" type="time" value="${time}" aria-label="Time" />
+      </header>`}
+      <div class="meal-tabs" id="catGrid" role="tablist" aria-label="Meal">
+        ${MEAL_CATEGORIES.map(c => `<button type="button" role="tab" class="meal-tab ${c.id === category ? 'active' : ''}" aria-selected="${c.id === category}" data-cat="${c.id}">${c.label}</button>`).join('')}
+      </div>
+      <div class="segmented sm mode-toggle" id="modeToggle" role="tablist">
+        <button type="button" role="tab" data-mode="search" aria-selected="${mode === 'search'}" class="${mode === 'search' ? 'active' : ''}">${icon('search', 14)} Library</button>
+        <button type="button" role="tab" data-mode="custom" aria-selected="${mode === 'custom'}" class="${mode === 'custom' ? 'active' : ''}">${icon('pen', 14)} Custom</button>
       </div>
       <div id="modeBody"></div>
-      <label>Meal</label>
-      <div class="cat-grid" id="catGrid">
-        ${MEAL_CATEGORIES.map(c => `<button type="button" class="cat-chip cat-${c.id} ${c.id === category ? 'active' : ''}" data-cat="${c.id}">${icon(c.icon, 18)}<span>${c.label}</span></button>`).join('')}
+      ${inSheet ? `<label for="timeInput">Time</label><input id="timeInput" type="time" value="${time}" />` : ''}
+      <div class="log-actions ${inSheet ? '' : 'docked'}">
+        <button class="btn" id="saveBtn" type="button"></button>
+        <button class="btn secondary" id="saveStayBtn" type="button">${icon('plus', 18)} Save &amp; add another</button>
       </div>
-      <label for="timeInput">Time</label>
-      <input id="timeInput" type="time" value="${time}" />
-      <button class="btn save-btn" id="saveBtn" type="button">${icon('check', 18)} Save entry</button>
-      <button class="btn secondary" id="saveStayBtn" type="button">${icon('plus', 18)} Save &amp; add another</button>
     `
+    container.querySelector('#logClose')?.addEventListener('click', () => onClose?.())
     container.querySelectorAll('#modeToggle button').forEach(btn => {
       btn.onclick = () => { if (mode !== btn.dataset.mode) { mode = btn.dataset.mode; picked = null; draw() } }
     })
-    container.querySelectorAll('#catGrid .cat-chip').forEach(chip => {
-      chip.onclick = () => {
-        category = chip.dataset.cat
-        container.querySelectorAll('#catGrid .cat-chip').forEach(c => c.classList.toggle('active', c === chip))
+    container.querySelectorAll('#catGrid .meal-tab').forEach(tab => {
+      tab.onclick = () => {
+        if (category === tab.dataset.cat) return
+        category = tab.dataset.cat
+        container.querySelectorAll('#catGrid .meal-tab').forEach(t => {
+          t.classList.toggle('active', t === tab)
+          t.setAttribute('aria-selected', String(t === tab))
+        })
+        if (mode === 'search' && !picked && !query.trim()) updateResults() // the usual list follows the meal
+        updateSummary()
       }
     })
     container.querySelector('#timeInput').oninput = e => { time = e.target.value }
     container.querySelector('#saveBtn').onclick = () => save(false)
     container.querySelector('#saveStayBtn').onclick = () => save(true)
     drawModeBody()
+    updateSummary()
   }
 
   function drawModeBody() {
     const body = container.querySelector('#modeBody')
     if (mode === 'search') {
       body.innerHTML = `
-        <div class="search-field">${icon('search', 18)}<input id="foodSearch" type="search" placeholder="Search your food library…" value="${escapeHtml(query)}" autocomplete="off" enterkeyhint="search" /></div>
-        <div class="search-results card list" id="searchResults" hidden></div>
+        <div class="search-field strong">${icon('search', 18)}<input id="foodSearch" type="search" placeholder="Search ${fmtNum(foodLibrary.length)} foods" value="${escapeHtml(query)}" autocomplete="off" enterkeyhint="search" /></div>
+        <div id="searchResults"></div>
         <div id="pickedBox"></div>
       `
       const input = body.querySelector('#foodSearch')
-      input.oninput = e => { query = e.target.value; picked = null; renderPicked(); updateResults() }
-      if (!picked) input.focus()
+      input.oninput = e => { query = e.target.value; picked = null; renderPicked(); updateResults(); updateSummary() }
+      // No auto-focus: the keyboard would cover the "Usual for …" list below.
       updateResults()
       renderPicked()
     } else {
@@ -94,33 +125,56 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
         <label for="cFiber">Fiber <span class="opt">optional</span></label>
         <input id="cFiber" type="number" inputmode="decimal" placeholder="g" value="${escapeHtml(custom.fiber)}" />
       `
-      const bind = (id, key) => { body.querySelector(id).oninput = e => { custom[key] = e.target.value } }
+      const bind = (id, key) => { body.querySelector(id).oninput = e => { custom[key] = e.target.value; if (key === 'kcal') updateSummary() } }
       bind('#cName', 'name'); bind('#cKcal', 'kcal'); bind('#cProtein', 'protein')
       bind('#cCarbs', 'carbs'); bind('#cFat', 'fat'); bind('#cFiber', 'fiber')
       body.querySelector('#cName').focus()
     }
   }
 
+  // Typed query → library matches. Empty query → the usual foods for the
+  // meal picked above, each as last logged (a library food when the name is
+  // still in the library, else the past entry itself, which scales the same way).
   function updateResults() {
     const box = container.querySelector('#searchResults')
     if (!box) return
+    if (picked) { box.innerHTML = ''; return }
     const q = query.trim().toLowerCase()
-    const matches = q ? foodLibrary.filter(f => f.name?.toLowerCase().includes(q)).slice(0, 8) : []
-    box.hidden = !matches.length
-    box.innerHTML = matches.map((f, i) => `
-      <button class="result-row" type="button" data-i="${i}">
-        <div class="result-main">
-          <div class="result-name">${escapeHtml(f.name)}</div>
-          <div class="result-meta">per ${escapeHtml(`${f.serving} ${f.unit || ''}`.trim())}</div>
-        </div>
-        <div class="result-kcal">${fmtNum(f.kcal)}<small> kcal</small></div>
-      </button>`).join('')
-    box.querySelectorAll('.result-row').forEach(row => {
+    let items, title = ''
+    if (q) {
+      items = foodLibrary.filter(f => f.name?.toLowerCase().includes(q)).slice(0, 8)
+        .map(f => ({ food: f, amount: Number(f.serving) || 1, meta: `per ${`${f.serving} ${f.unit || ''}`.trim()}`, kcal: f.kcal }))
+    } else {
+      title = `Usual for ${mealLabel().toLowerCase()}`
+      const libByName = new Map(foodLibrary.map(f => [f.name, f]))
+      items = usualFor(history, category).map(m => {
+        const lib = libByName.get(m.name)
+        const food = lib || { name: m.name, unit: m.unit, serving: m.serving, kcal: m.kcal, protein: m.protein, carbs: m.carbs, fat: m.fat, fiber: m.fiber,
+          ...Object.fromEntries(DQ_KEYS.filter(k => isNum(m[k])).map(k => [k, m[k]])), ...(m.nEst ? { nEst: true } : {}) }
+        return { food, amount: round1(Number(m.serving) || Number(food.serving) || 1), meta: `${round1(m.serving)} ${m.unit || ''} · P ${Math.round(m.protein || 0)}`, kcal: m.kcal }
+      })
+    }
+    box.innerHTML = items.length ? `
+      ${title ? `<h2>${escapeHtml(title)}</h2>` : ''}
+      <div class="food-list">
+        ${items.map((it, i) => `
+          <button class="food-row" type="button" data-i="${i}">
+            <div class="result-main">
+              <div class="result-name">${escapeHtml(it.food.name)}</div>
+              <div class="result-meta">${escapeHtml(it.meta)}</div>
+            </div>
+            <div class="result-kcal">${fmtNum(it.kcal)}<small> kcal</small></div>
+            <span class="add-sq" aria-hidden="true">${icon('plus', 18)}</span>
+          </button>`).join('')}
+      </div>` : (q ? '<div class="empty-state">No food in your library matches. Try Custom.</div>' : '')
+    box.querySelectorAll('.food-row').forEach(row => {
       row.onclick = () => {
-        picked = matches[Number(row.dataset.i)]
-        amount = Number(picked.serving) || 1
+        const it = items[Number(row.dataset.i)]
+        picked = it.food
+        amount = it.amount
         query = ''
         drawModeBody()
+        updateSummary()
       }
     })
   }
@@ -132,7 +186,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
     if (!box) return
     if (!picked) { box.innerHTML = ''; return }
     box.innerHTML = `
-      <div class="card picked">
+      <div class="picked">
         <div class="picked-head">
           <div class="picked-name">${escapeHtml(picked.name)}</div>
           <button id="unpick" type="button" class="icon-btn" aria-label="Clear selection">${icon('x', 18)}</button>
@@ -142,21 +196,25 @@ export function renderQuickAdd(container, { profile, foodLibrary, onSaved, onLog
         <div class="mini-macros" id="pickedSummary"></div>
       </div>
     `
-    box.querySelector('#unpick').onclick = () => { picked = null; drawModeBody() }
+    box.querySelector('#unpick').onclick = () => { picked = null; drawModeBody(); updateSummary() }
     box.querySelector('#amountInput').oninput = e => { amount = e.target.value; updateSummary() }
-    updateSummary()
   }
 
+  // The picked food's macros + the save button's label ("Add to lunch · 351 kcal").
   function updateSummary() {
+    const s = mode === 'search' && picked ? scaled() : null
     const el = container.querySelector('#pickedSummary')
-    if (!el || !picked) return
-    const s = scaled()
-    el.innerHTML = `
-      <div><b>${s.kcal}</b><span>kcal</span></div>
-      <div><b>${s.protein}g</b><span>protein</span></div>
-      <div><b>${s.carbs}g</b><span>carbs</span></div>
-      <div><b>${s.fat}g</b><span>fat</span></div>
-    `
+    if (el && s) {
+      el.innerHTML = `
+        <div class="k"><b>${s.kcal}</b><span>kcal</span></div>
+        <div class="p"><b>${s.protein}</b><span>protein g</span></div>
+        <div class="c"><b>${s.carbs}</b><span>carbs g</span></div>
+        <div class="f"><b>${s.fat}</b><span>fat g</span></div>
+      `
+    }
+    const kcal = s ? s.kcal : mode === 'custom' && String(custom.kcal).trim() !== '' ? parseFloat(custom.kcal) || 0 : null
+    const btn = container.querySelector('#saveBtn')
+    if (btn && !btn.disabled) btn.innerHTML = `${icon('check', 18)} Add to ${escapeHtml(mealLabel().toLowerCase())}${kcal != null ? ` · ${fmtNum(kcal)} kcal` : ''}`
   }
 
   // Clears the picked food / custom fields for the next entry but keeps the

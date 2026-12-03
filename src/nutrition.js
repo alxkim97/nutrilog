@@ -70,6 +70,31 @@ export function streak(totals, test) {
   return n
 }
 
+// Diet-quality caps, same defaults as the desktop (legacy-app.js DQ): added
+// sugar in g, sat fat as a % of the calorie target turned into g.
+export function capLimits(settings) {
+  const s = settings || {}
+  const kcal = num(s.kcalTarget) || 0
+  const pct = num(s.satFatPct) > 0 ? num(s.satFatPct) : 10
+  return {
+    addedSugar: num(s.addedSugarCap) > 0 ? num(s.addedSugarCap) : 25,
+    satFat: kcal ? Math.round((pct / 100) * kcal / 9) : 0,
+  }
+}
+
+// Sums of the optional per-entry fields; missing means unknown (counted apart), never 0.
+export function capTotals(meals) {
+  const t = { satFat: 0, addedSugar: 0, satFatUnknown: 0, addedSugarUnknown: 0 }
+  for (const m of meals || []) {
+    for (const k of ['satFat', 'addedSugar']) {
+      const v = m[k]
+      if (typeof v === 'number' && isFinite(v)) t[k] += v
+      else t[k + 'Unknown']++
+    }
+  }
+  return t
+}
+
 // One-tap re-logging: most frequently logged foods, each with its most recent
 // occurrence so amount/macros match how you usually log it.
 export function frequentFoods(history, limit = 8) {

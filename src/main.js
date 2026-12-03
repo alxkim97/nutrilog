@@ -1,5 +1,5 @@
 import phoneCss from './style.css?inline'
-import { getSession, onAuthChange, fetchProfilesAndSettings, fetchFoodLibrary, fetchDayMeals, fetchHistory, saveSettingsPatch, subscribeChanges } from './supabase.js'
+import { getSession, onAuthChange, fetchProfilesAndSettings, fetchFoodLibrary, fetchDayMeals, fetchHistory, subscribeChanges } from './supabase.js'
 import { renderAuth } from './views/auth.js'
 import { renderToday } from './views/today.js'
 import { renderQuickAdd } from './views/quickAdd.js'
@@ -8,7 +8,7 @@ import { renderTrends } from './views/trends.js'
 import { renderSettings } from './views/settings.js'
 import { icon } from './icons.js'
 import { toast, todayStr } from './helpers.js'
-import { applyTheme, applyThemeFromSettings, setTheme, setVariant } from './theme.js'
+import { applyTheme, applyThemeFromSettings } from './theme.js'
 import { cacheLoad, cacheGet, cacheClearAll } from './cache.js'
 import { setupPullToRefresh } from './pullToRefresh.js'
 import { setupScrollLock, isOverlayOpen } from './scrollLock.js'
@@ -187,15 +187,6 @@ async function switchProfile(id) {
   render()
 }
 
-function changeTheme({ theme, variant }) {
-  if (theme) setTheme(theme)
-  if (variant) setVariant(variant)
-  render()
-  const patch = theme ? { theme } : { variant }
-  state.settingsByProfile[state.profileId] = { ...currentSettings(), ...patch }
-  saveSettingsPatch(state.profileId, patch).catch(e => toast(e.message || 'Theme saved on this device only'))
-}
-
 function render() {
   const skip = !document.startViewTransition || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (skip) renderImmediate()
@@ -239,26 +230,29 @@ function renderImmediate() {
     })
   } else if (state.view === 'add') {
     renderQuickAdd(screen, {
-      profile, foodLibrary: state.foodLibrary,
+      profile, foodLibrary: state.foodLibrary, history: state.history,
       onSaved: () => { state.view = 'today'; refresh() },
       onLoggedStay: refreshInBackground,
+      onClose: () => setView('today'),
     })
   } else if (state.view === 'history') {
-    renderHistory(screen, { history: state.history, settings, profile, onChanged: refresh })
+    renderHistory(screen, { history: state.history, todayMeals: state.todayMeals, settings, profile, onChanged: refresh })
   } else if (state.view === 'trends') {
     renderTrends(screen, { history: state.history, todayMeals: state.todayMeals, settings })
   } else if (state.view === 'settings') {
     renderSettings(screen, {
       session: state.session, profiles: state.profiles, profile, settings,
-      onSwitchProfile: switchProfile, onThemeChange: changeTheme,
+      onSwitchProfile: switchProfile,
       onSignedOut: () => { signedOut(); render() },
       onOpenClaudeLog: () => setView('claudeLog'),
       onClaudeAccessChanged: () => claudeBanner.refresh(),
     })
   } else if (state.view === 'claudeLog') {
     screen.innerHTML = `
-      <header class="top-bar"><h1>Claude activity</h1>
-        <button class="btn pill-btn" id="claudeLogBack" type="button">${icon('settings', 16)} Settings</button></header>
+      <header class="log-head">
+        <button class="icon-btn sq" id="claudeLogBack" type="button" aria-label="Back to Settings"><span class="flip">${icon('chevronRight', 20)}</span></button>
+        <h1>Claude activity</h1>
+      </header>
       <div id="claudeLogBody"></div>`
     screen.querySelector('#claudeLogBack').onclick = () => setView('settings')
     renderClaudeLog(screen.querySelector('#claudeLogBody'), {
@@ -269,9 +263,16 @@ function renderImmediate() {
 
   screen.prepend(claudeBanner.el)
 
+  // Log is a full screen with its own close button and save bar, so the
+  // floating tab bar steps aside there.
+  if (state.view === 'add') return
+
+  // Floating dark pill: Today, History, raised + (Log), Trends, Settings.
+  // Claude activity counts as part of Settings.
+  const active = state.view === 'claudeLog' ? 'settings' : state.view
   const tab = (view, ic, label) => `
-    <button class="tab ${state.view === view ? 'active' : ''}" data-view="${view}" type="button" aria-current="${state.view === view ? 'page' : 'false'}">
-      ${icon(ic, 22)}<span>${label}</span>
+    <button class="tab ${active === view ? 'active' : ''}" data-view="${view}" type="button" aria-current="${active === view ? 'page' : 'false'}">
+      ${icon(ic, 21)}<span>${label}</span>
     </button>`
   const tabbar = document.createElement('nav')
   tabbar.className = 'tabbar'
@@ -279,8 +280,8 @@ function renderImmediate() {
   tabbar.innerHTML = `
     ${tab('today', 'today', 'Today')}
     ${tab('history', 'history', 'History')}
-    <button class="tab tab-add ${state.view === 'add' ? 'active' : ''}" data-view="add" type="button" aria-label="Log food">
-      <span class="tab-add-circle">${icon('plus', 26)}</span><span>Log</span>
+    <button class="tab tab-add" data-view="add" type="button" aria-label="Log food">
+      <span class="tab-add-circle">${icon('plus', 28)}</span>
     </button>
     ${tab('trends', 'trends', 'Trends')}
     ${tab('settings', 'settings', 'Settings')}
@@ -346,6 +347,7 @@ async function boot() {
   const style = document.createElement('style')
   style.textContent = phoneCss
   document.head.appendChild(style)
+  applyTheme() // again, now the phone tokens exist: page + browser-chrome colour
   startPhoneListeners()
   onAuthChange((session) => {
     if (!session && state.session) { signedOut(); toast('Signed out — please sign in again'); render(); return }

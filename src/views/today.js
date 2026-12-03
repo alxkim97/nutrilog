@@ -1,8 +1,8 @@
-import { MEAL_CATEGORIES, MEAL_ICON, guessCategory } from '../categories.js'
+import { MEAL_CATEGORIES, MEAL_ICON, MEAL_LABEL, guessCategory } from '../categories.js'
 import { logEntry, deleteEntry, updateEntry } from '../mealOps.js'
 import { icon } from '../icons.js'
-import { todayStr, nowTime, addDays, longDateLabel, confirmDialog, toast, escapeHtml, fmtNum, round1, sumMacros } from '../helpers.js'
-import { MACROS, macroOrder, goalFor, macroStatus, ringSvg, dailyTotals, streak, frequentFoods } from '../nutrition.js'
+import { todayStr, nowTime, longDateLabel, confirmDialog, toast, escapeHtml, fmtNum, round1, sumMacros } from '../helpers.js'
+import { MACROS, macroOrder, goalFor, frequentFoods, capLimits, capTotals } from '../nutrition.js'
 import { enableSwipeRows } from '../swipe.js'
 import { openEditSheet } from './editEntry.js'
 import { photoInboxHtml, bindPhotoInbox } from './photoInbox.js'
@@ -17,24 +17,34 @@ function writeSortMode(mode) {
   try { localStorage.setItem(SORT_KEY, mode) } catch { /* preference lost this session only */ }
 }
 
+const HERO_CELLS = 25
+const CAP_CELLS = 10
+
+function greeting(d = new Date()) {
+  const h = d.getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
 export function renderToday(container, opts) {
   const { profile, profiles, settings, todayMeals, history, photos = [], offline, foodLibrary = [], onChanged, onAdd, onOpenSettings } = opts
   const totals = sumMacros(todayMeals)
   const frequent = frequentFoods(history)
-  const byDate = dailyTotals(history, todayMeals)
   const sortMode = readSortMode()
+  const name = profile.name || ''
 
   container.innerHTML = `
-    <header class="top-bar">
-      <div>
+    <header class="greet">
+      <span class="avatar" aria-hidden="true">${escapeHtml((name[0] || '?').toUpperCase())}</span>
+      <div class="greet-text">
         <div class="eyebrow">${escapeHtml(longDateLabel())}</div>
-        <h1>Today</h1>
+        <h1 class="greet-title">${greeting()}${name ? `, ${escapeHtml(name)}` : ''}</h1>
       </div>
-      ${profiles.length > 1 ? `<button class="profile-chip" id="profileChip" type="button">${icon('user', 14)}<span>${escapeHtml(profile.name)}</span></button>` : ''}
+      ${profiles.length > 1 ? `<button class="icon-btn" id="profileChip" type="button" aria-label="Switch profile">${icon('user', 18)}</button>` : ''}
     </header>
-    ${offline ? `<div class="offline-banner">${icon('cloudOff', 16)}<span>Offline — showing your last synced data</span></div>` : ''}
+    ${offline ? `<div class="offline-banner">${icon('cloudOff', 16)}<span>Offline, showing your last synced data</span></div>` : ''}
     ${heroHtml(totals, settings, todayMeals.length)}
-    <div class="macro-grid">${macroOrder(settings).map(k => macroTileHtml(k, totals[k], settings)).join('')}</div>
+    <div class="macro-grid">${macroOrder(settings).map(k => macroCardHtml(k, totals[k], settings)).join('')}</div>
+    ${capsHtml(todayMeals, settings)}
     ${photoInboxHtml(photos, { offline })}
     ${frequent.length ? `
       <h2>Quick log</h2>
@@ -45,16 +55,14 @@ export function renderToday(container, opts) {
             <span class="food-chip-kcal">${fmtNum(f.latest.kcal)} kcal</span>
           </button>`).join('')}
       </div>` : ''}
-    <h2>This week</h2>
-    ${weekHtml(byDate, settings)}
-    ${todayMeals.length ? `
     <div class="section-row">
-      <h2>Logged today</h2>
+      <h2>Today's meals</h2>
+      ${todayMeals.length ? `
       <div class="segmented sm" id="sortToggle" role="tablist">
         <button type="button" role="tab" data-sort="meal" aria-selected="${sortMode === 'meal'}" class="${sortMode === 'meal' ? 'active' : ''}">By meal</button>
         <button type="button" role="tab" data-sort="time" aria-selected="${sortMode === 'time'}" class="${sortMode === 'time' ? 'active' : ''}">By time</button>
-      </div>
-    </div>` : '<h2>Logged today</h2>'}
+      </div>` : ''}
+    </div>
     ${mealsHtml(todayMeals, sortMode)}
   `
 
@@ -114,88 +122,82 @@ export function renderToday(container, opts) {
   enableSwipeRows(container)
 }
 
+// Calorie hero: one solid purple block, the day as 25 cells. Past the top of
+// the range the block turns navy (the same "over" colour History uses).
 function heroHtml(totals, settings, count) {
   const goal = goalFor(settings, 'kcal')
   const target = goal.target
-  const st = macroStatus(totals.kcal, goal, ' kcal')
-  const pct = target ? totals.kcal / target : 0
-  const remaining = target != null ? Math.round(target - totals.kcal) : null
-  const range = goal.min != null && goal.max != null ? `${fmtNum(goal.min)}–${fmtNum(goal.max)}` : '—'
+  const eaten = totals.kcal
+  const left = target != null ? Math.round(target - eaten) : null
+  const over = goal.max != null ? eaten > goal.max : left != null && left < 0
+  const filled = target ? Math.min(HERO_CELLS, Math.round((eaten / target) * HERO_CELLS)) : 0
+  const cells = Array.from({ length: HERO_CELLS }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')
+  const range = goal.min != null && goal.max != null ? `Aim for ${fmtNum(goal.min)}–${fmtNum(goal.max)}` : 'No range set'
   return `
-    <section class="card hero" aria-label="Calories today">
-      <div class="hero-ring">
-        ${ringSvg(pct, { size: 132, stroke: 12, color: 'var(--mk)', over: st.state === 'over' })}
-        <div class="hero-ring-label">
-          <div class="hero-kcal">${fmtNum(totals.kcal)}</div>
-          <div class="hero-of">${target != null ? `of ${fmtNum(target)} kcal` : 'kcal'}</div>
+    <section class="hero ${over ? 'over' : ''}" aria-label="Calories today">
+      <div class="hero-top">
+        <div class="hero-main">
+          <div class="hero-k">${left != null && left < 0 ? 'Calories over' : 'Calories left'}</div>
+          <div class="hero-big">${left != null ? fmtNum(Math.abs(left)) : fmtNum(eaten)}</div>
+        </div>
+        <div class="hero-side">
+          <span>Eaten <b>${fmtNum(eaten)}</b></span>
+          <span>Target <b>${target != null ? fmtNum(target) : '—'}</b></span>
         </div>
       </div>
-      <div class="hero-side">
-        <div class="hero-stat">
-          <div class="k">${remaining != null && remaining < 0 ? 'Over target' : 'Remaining'}</div>
-          <div class="v ${st.state}">${remaining != null ? fmtNum(Math.abs(remaining)) : '—'}</div>
-        </div>
-        <div class="hero-stat"><div class="k">Target range</div><div class="v sm">${range}</div></div>
-        <div class="hero-stat"><div class="k">Entries</div><div class="v sm">${count}</div></div>
-      </div>
+      <div class="hero-cells" aria-hidden="true">${cells}</div>
+      <div class="hero-foot">${range} · ${count} ${count === 1 ? 'entry' : 'entries'}</div>
     </section>`
 }
 
-function macroTileHtml(key, consumed, settings) {
+function macroCardHtml(key, consumed, settings) {
   const d = MACROS[key]
   const goal = goalFor(settings, key)
-  const st = macroStatus(consumed, goal, d.unit)
-  const pct = goal.target ? consumed / goal.target : 0
+  const pct = goal.target ? Math.min(100, (consumed / goal.target) * 100) : 0
+  const g = v => Math.round(v)
+  let note = '', cls = ''
+  if (goal.max != null && consumed > goal.max) { note = `${g(consumed - goal.max)} g over max`; cls = 'over' }
+  else if (goal.target != null) {
+    const left = g(goal.target - consumed)
+    if (left > 0) note = `${left} g to go`
+    else { note = 'Target met'; cls = 'ok' }
+    if (key === 'protein' && goal.min != null && consumed < goal.min) note += ` · floor ${g(goal.min)}`
+  }
   return `
-    <div class="macro-tile">
-      <div class="macro-ring">
-        ${ringSvg(pct, { size: 46, stroke: 5, color: d.color, over: st.state === 'over' })}
-        <span>${goal.target ? Math.min(999, Math.round(pct * 100)) + '%' : ''}</span>
-      </div>
-      <div class="macro-info">
-        <div class="macro-label"><i style="background:${d.color}"></i>${d.label}</div>
-        <div class="macro-val">${round1(consumed)}<small>${goal.target != null ? ` / ${round1(goal.target)}${d.unit}` : d.unit}</small></div>
-        <div class="macro-status ${st.state}">${escapeHtml(st.text)}</div>
-      </div>
+    <div class="macro-card">
+      <div class="macro-label"><i style="background:${d.color}"></i>${d.label}</div>
+      <div class="macro-val">${g(consumed)}<small>${goal.target != null ? ` / ${g(goal.target)} g` : ' g'}</small></div>
+      <div class="bar"><div style="width:${pct}%;background:${d.color}"></div></div>
+      <div class="macro-note ${cls}">${escapeHtml(note)}</div>
     </div>`
 }
 
-function weekHtml(byDate, settings) {
-  const today = todayStr()
-  const goal = goalFor(settings, 'kcal')
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
-  const vals = days.map(d => byDate.get(d)?.kcal || 0)
-  const scale = Math.max(goal.max || 0, (goal.target || 0) * 1.15, ...vals, 1)
-  const proteinGoal = goalFor(settings, 'protein')
-  const proteinFloor = proteinGoal.min ?? proteinGoal.target
-  const logStreak = streak(byDate, t => t.kcal > 0)
-  const proteinStreak = proteinFloor ? streak(byDate, t => t.protein >= proteinFloor) : 0
-  const bars = days.map((d, i) => {
-    const v = vals[i]
-    let cls = 'empty'
-    if (v > 0) cls = d === today ? 'today' : (goal.max != null && v > goal.max) ? 'over' : (goal.min != null && v < goal.min) ? 'under' : 'ok'
-    return `<div class="wbar" title="${d}: ${fmtNum(v)} kcal"><div class="wbar-fill ${cls}" style="height:${(v / scale) * 100}%"></div></div>`
-  }).join('')
-  const labels = days.map(d => `<span class="${d === today ? 'is-today' : ''}">${new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'narrow' })}</span>`).join('')
-  return `
-    <section class="card week">
-      <div class="week-plot">
-        ${goal.target ? `<div class="week-target" style="bottom:${(goal.target / scale) * 100}%"><span>${fmtNum(goal.target)}</span></div>` : ''}
-        ${bars}
-      </div>
-      <div class="week-days">${labels}</div>
-      <div class="streak-row">
-        <div class="streak-item">
-          <div class="streak-icon${logStreak ? '' : ' idle'}">${icon('flame', 22)}</div>
-          <div><div class="streak-value">${logStreak}</div><div class="streak-label">day${logStreak === 1 ? '' : 's'} logged in a row</div></div>
-        </div>
-        ${proteinFloor ? `
-        <div class="streak-item">
-          <div class="streak-icon${proteinStreak ? '' : ' idle'}">${icon('target', 22)}</div>
-          <div><div class="streak-value">${proteinStreak}</div><div class="streak-label">day${proteinStreak === 1 ? '' : 's'} hitting protein</div></div>
-        </div>` : ''}
-      </div>
-    </section>`
+// Sat fat + added sugar as 10-cell meters against the profile's limits.
+// Entries without the field are unknown, not 0, so the total is a floor.
+function capsHtml(meals, settings) {
+  const lim = capLimits(settings)
+  const t = capTotals(meals)
+  const one = (label, used, limit, unknown) => {
+    const f = limit ? Math.min(CAP_CELLS, Math.round((used / limit) * CAP_CELLS)) : 0
+    const over = limit && used > limit
+    return `
+      <div class="cap-card ${over ? 'over' : ''}">
+        <div class="cap-top"><span>${label}</span><b>${round1(used)} / ${limit ? round1(limit) : '—'} g</b></div>
+        <div class="cap-cells" aria-hidden="true">${Array.from({ length: CAP_CELLS }, (_, i) => `<i class="${i < f ? 'on' : ''}"></i>`).join('')}</div>
+        ${unknown ? `<div class="cap-unk">${unknown} item${unknown === 1 ? '' : 's'} without data</div>` : ''}
+      </div>`
+  }
+  if (!meals.length) return ''
+  return `<div class="cap-grid">
+    ${one('Sat fat', t.satFat, lim.satFat, t.satFatUnknown)}
+    ${one('Added sugar', t.addedSugar, lim.addedSugar, t.addedSugarUnknown)}
+  </div>`
+}
+
+function timeSpan(rows) {
+  const times = rows.map(({ m }) => m.time).filter(Boolean).sort()
+  if (!times.length) return ''
+  return times[0] === times[times.length - 1] ? times[0] : `${times[0]}–${times[times.length - 1]}`
 }
 
 function mealsHtml(meals, sortMode) {
@@ -211,19 +213,20 @@ function mealsHtml(meals, sortMode) {
     if (!rows.length) return ''
     const kcal = rows.reduce((s, { m }) => s + (Number(m.kcal) || 0), 0)
     return `
-      <div class="meal-group cat-${c.id}">
-        <div class="meal-group-head"><span class="meal-group-ico">${icon(c.icon, 15)}</span>${c.label}<span class="meal-group-kcal">${fmtNum(kcal)} kcal</span></div>
-        <div class="card list">
-          ${rows.map(({ m, i }) => swipeRowHtml(m, i)).join('')}
+      <section class="meal-card cat-${c.id}">
+        <div class="meal-card-head">
+          <span class="meal-badge">${icon(c.icon, 18)}</span>
+          <div class="meal-card-title">${c.label}<span>${escapeHtml(timeSpan(rows))}</span></div>
+          <span class="meal-card-kcal">${fmtNum(kcal)}<small> kcal</small></span>
         </div>
-      </div>`
+        ${rows.map(({ m, i }) => swipeRowHtml(m, i)).join('')}
+      </section>`
   }).join('')
 }
 
-// Front content shared by both layouts: swiping (or tapping) reveals the
-// Edit/Delete buttons behind it. data-i points at the entry's index in the
-// original `meals` array, which the handlers in renderToday read from —
-// stable regardless of how this row is grouped or sorted on screen.
+// Swiping a row reveals the Edit/Delete buttons behind it. data-i points at
+// the entry's index in the original `meals` array, which the handlers in
+// renderToday read from — stable however the row is grouped or sorted.
 function swipeRowHtml(m, i, { showIco = false } = {}) {
   const cat = MEAL_ICON[m.cat] ? m.cat : 'snack'
   return `
@@ -232,27 +235,23 @@ function swipeRowHtml(m, i, { showIco = false } = {}) {
         <button type="button" class="swipe-action edit" data-i="${i}" data-act="edit">${icon('pen', 16)}<span>Edit</span></button>
         <button type="button" class="swipe-action delete" data-i="${i}" data-act="delete">${icon('x', 16)}<span>Delete</span></button>
       </div>
-      <div class="swipe-front meal-row ${showIco ? `cat-${cat}` : ''}">
-        ${showIco ? `<span class="meal-ico">${icon(MEAL_ICON[m.cat] || 'snack', 15)}</span>` : ''}
+      <div class="swipe-front meal-row cat-${cat}">
+        ${showIco ? `<span class="meal-ico" title="${MEAL_LABEL[cat]}">${icon(MEAL_ICON[cat], 15)}</span>` : ''}
         <div class="meal-main">
           <div class="meal-name">${escapeHtml(m.name)}</div>
           <div class="meal-sub">${escapeHtml(`${round1(m.serving)} ${m.unit || ''}`.trim())} · ${escapeHtml(m.time || '')}</div>
         </div>
         <div class="meal-right">
           <div class="meal-kcal">${fmtNum(m.kcal)}</div>
-          <div class="meal-macros">P${Math.round(m.protein || 0)} · C${Math.round(m.carbs || 0)} · F${Math.round(m.fat || 0)}</div>
+          <div class="meal-macros"><i class="p">P${Math.round(m.protein || 0)}</i><i class="c">C${Math.round(m.carbs || 0)}</i><i class="f">F${Math.round(m.fat || 0)}</i></div>
         </div>
       </div>
     </div>`
 }
 
-// Flat, time-ordered list (like the desktop table) — one card, every entry in
-// the order it was eaten, with a small coloured icon standing in for the
-// group header.
+// Flat, time-ordered list (like the desktop table): one card, every entry in
+// the order it was eaten, a small meal badge standing in for the group header.
 function mealsByTimeHtml(meals) {
   const rows = meals.map((m, i) => ({ m, i })).sort((a, b) => (a.m.time || '').localeCompare(b.m.time || ''))
-  return `
-    <div class="card list">
-      ${rows.map(({ m, i }) => swipeRowHtml(m, i, { showIco: true })).join('')}
-    </div>`
+  return `<section class="meal-card">${rows.map(({ m, i }) => swipeRowHtml(m, i, { showIco: true })).join('')}</section>`
 }

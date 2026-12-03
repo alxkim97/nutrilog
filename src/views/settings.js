@@ -2,19 +2,21 @@ import { signOut } from '../supabase.js'
 import { icon } from '../icons.js'
 import { confirmDialog, escapeHtml, fmtNum, round1, toast } from '../helpers.js'
 import { renderClaudeAccess } from '../claudeAccess.js'
-import { VARIANTS, getTheme, getVariant } from '../theme.js'
-import { MACROS, macroOrder, goalFor } from '../nutrition.js'
+import { MACROS, macroOrder, goalFor, capLimits } from '../nutrition.js'
 
+// v3 look, Phase 1: same content as before minus the theme/variant pickers
+// (the phone is light-only for now; the saved theme/variant keys are left as
+// they are). Targets stay read-only here until the new Settings in Phase 2.
 export function renderSettings(container, opts) {
-  const { session, profiles, profile, settings, onSwitchProfile, onThemeChange, onSignedOut, onOpenClaudeLog, onClaudeAccessChanged } = opts
-  const theme = getTheme()
-  const variant = getVariant()
+  const { session, profiles, profile, settings, onSwitchProfile, onSignedOut, onOpenClaudeLog, onClaudeAccessChanged } = opts
+  const kcal = goalFor(settings, 'kcal')
+  const caps = capLimits(settings)
 
   container.innerHTML = `
     <header class="top-bar"><h1>Settings</h1></header>
 
     <section class="card account">
-      <div class="account-ico">${icon('user', 20)}</div>
+      <span class="avatar" aria-hidden="true">${escapeHtml((profile.name?.[0] || '?').toUpperCase())}</span>
       <div class="account-main">
         <div class="account-name">${escapeHtml(profile.name)}</div>
         <div class="account-email">${escapeHtml(session?.user?.email || '')}</div>
@@ -31,45 +33,28 @@ export function renderSettings(container, opts) {
         </button>`).join('')}
     </div>` : ''}
 
-    <h2>Appearance</h2>
-    <section class="card">
-      <div class="segmented" id="themeToggle">
-        <button type="button" data-theme="dark" class="${theme === 'dark' ? 'active' : ''}">${icon('moon', 15)} Dark</button>
-        <button type="button" data-theme="light" class="${theme === 'light' ? 'active' : ''}">${icon('sun', 15)} Light</button>
+    <section class="target-block">
+      <div class="tb-k">Daily target</div>
+      <div class="tb-big">${kcal.target != null ? fmtNum(kcal.target) : '—'}<small> kcal</small></div>
+      ${kcal.min != null && kcal.max != null ? `<div class="tb-note">Aim for ${fmtNum(kcal.min)}–${fmtNum(kcal.max)}</div>` : ''}
+      <div class="tb-macros">${macroOrder(settings).map(k => macroMiniHtml(k, goalFor(settings, k))).join('')}</div>
+      <div class="tb-limits">
+        <span>Sat fat under <b>${caps.satFat ? caps.satFat + ' g' : '—'}</b></span>
+        <span>Added sugar under <b>${caps.addedSugar} g</b></span>
       </div>
-      <div class="variant-grid" id="variantGrid">
-        ${VARIANTS.map(v => `
-          <button type="button" class="variant ${v.id === variant ? 'active' : ''}" data-v="${v.id}" aria-pressed="${v.id === variant}">
-            <span class="variant-swatch" style="background:${v.swatch}"></span><span>${v.label}</span>
-          </button>`).join('')}
-      </div>
-    </section>
-
-    <h2>Daily targets</h2>
-    <section class="card">
-      ${['kcal', ...macroOrder(settings)].map(k => targetRowHtml(k, goalFor(settings, k))).join('')}
-      <p class="hint">Targets are set in the desktop app's Settings.</p>
+      <div class="tb-note">Targets are set in the desktop app's Settings.</div>
     </section>
 
     <h2>Claude access</h2>
     <section class="card" id="claudeAccess"></section>
 
-    <h2>Account</h2>
-    <section class="card">
-      <button class="btn danger" id="signOutBtn" type="button">${icon('logOut', 18)} Sign out</button>
-    </section>
+    <button class="btn secondary danger-text" id="signOutBtn" type="button">${icon('logOut', 18)} Sign out</button>
 
     <div class="version">NutriLog v${__APP_VERSION__}</div>
   `
 
   container.querySelectorAll('#profileList .option-row').forEach(btn => {
     btn.onclick = () => { if (btn.dataset.id !== profile.id) onSwitchProfile(btn.dataset.id) }
-  })
-  container.querySelectorAll('#themeToggle button').forEach(btn => {
-    btn.onclick = () => onThemeChange({ theme: btn.dataset.theme })
-  })
-  container.querySelectorAll('#variantGrid .variant').forEach(btn => {
-    btn.onclick = () => onThemeChange({ variant: btn.dataset.v })
   })
   renderClaudeAccess(container.querySelector('#claudeAccess'), {
     profileId: profile.id, profileName: profile.name, toast,
@@ -83,14 +68,15 @@ export function renderSettings(container, opts) {
   }
 }
 
-function targetRowHtml(key, goal) {
+function macroMiniHtml(key, goal) {
   const d = MACROS[key]
-  const f = v => (key === 'kcal' ? fmtNum(v) : round1(v) + d.unit)
-  const range = goal.min != null && goal.max != null ? `${f(goal.min)}–${f(goal.max)}`
-    : goal.min != null ? `min ${f(goal.min)}` : goal.max != null ? `max ${f(goal.max)}` : ''
+  const range = goal.min != null && goal.max != null ? `${round1(goal.min)}–${round1(goal.max)}`
+    : goal.min != null ? `min ${round1(goal.min)}` : goal.max != null ? `max ${round1(goal.max)}` : ''
   return `
-    <div class="target-row">
-      <span class="bar-label"><i style="background:${d.color}"></i>${d.label}</span>
-      <span class="target-val">${goal.target != null ? f(goal.target) : '—'}${range ? `<small>${range}</small>` : ''}</span>
+    <div class="tb-macro">
+      <i style="background:${d.color}"></i>
+      <b>${goal.target != null ? round1(goal.target) : '—'}</b>
+      <span>${d.label} g</span>
+      ${range ? `<small>${range}</small>` : ''}
     </div>`
 }
