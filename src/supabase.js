@@ -82,16 +82,30 @@ export async function fetchProfilesAndSettings() {
 }
 
 // Read-modify-write of one profile's settings blob, so a phone-side change
-// (theme) only touches the keys it means to and keeps everything the desktop saved.
+// only touches the keys it means to and keeps everything the desktop saved.
+// v3: the first save also keeps a frozen copy of the blob as it was (`preV3`),
+// written once and never overwritten, so the old targets can be put back.
 export async function saveSettingsPatch(profileId, patch) {
   const uid = await userId()
   const { data, error } = await supa.from('nutrilog_settings').select('data').eq('user_id', uid).eq('profile_id', profileId).maybeSingle()
   if (error) throw error
-  const next = { ...(data?.data || {}), ...patch, savedAt: new Date().toISOString() }
+  const cur = data?.data || {}
+  const next = { ...cur, ...patch, savedAt: new Date().toISOString() }
+  if (cur.preV3) next.preV3 = cur.preV3
+  else if (data) { const { dayNotes, ...frozen } = cur; next.preV3 = { ...frozen, frozenAt: next.savedAt } }
   const { error: e2 } = await supa.from('nutrilog_settings')
     .upsert({ user_id: uid, profile_id: profileId, data: next, updated_at: new Date().toISOString() }, { onConflict: 'user_id,profile_id' })
   if (e2) throw e2
   return next
+}
+
+// Weight check-ins (a list in one row per profile, written by the desktop).
+// Read-only on the phone; used for learned maintenance.
+export async function fetchCheckins(profileId) {
+  const uid = await userId()
+  const { data, error } = await supa.from('nutrilog_checkins').select('data').eq('user_id', uid).eq('profile_id', profileId).maybeSingle()
+  if (error) throw error
+  return Array.isArray(data?.data) ? data.data : []
 }
 
 /* ── Food library: one row per food in nutrilog_foods, shared by every profile ── */

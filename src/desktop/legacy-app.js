@@ -4908,7 +4908,9 @@ function saveSettings(){
   refreshDqSettingsUi();
   const _kd=document.getElementById('s-kcal-display');if(_kd)_kd.value=Math.round(kcalTarget);
   s.macroCustomized=_macroCustomized;
-  Store.set('nutrilog_settings', s).catch(e=>{console.error('Settings save failed',e);toast('Save failed — check disk space','err');});
+  // Keep keys this form doesn't know (v3: preV3, goalType, goalDate, maintKcal,
+  // maintWeeks; also dayNotes): saving only `s` let the merge drop them.
+  Store.get('nutrilog_settings').then(prev=>Store.set('nutrilog_settings', {...(prev||{}), ...s})).catch(e=>{console.error('Settings save failed',e);toast('Save failed — check disk space','err');});
   clearDirty();
   buildRings();buildSidebarRows();render();
   renderProjection();

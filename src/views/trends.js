@@ -1,13 +1,16 @@
 import { icon } from '../icons.js'
 import { todayStr, addDays, escapeHtml, fmtNum, round1 } from '../helpers.js'
 import { MACROS, macroOrder, goalFor, dailyTotals, streak } from '../nutrition.js'
+import { learnMaintenance, maintenanceOf } from '../goalCalc.js'
+import { reviewMaintenance } from './settings.js'
 
 const RANGES = [7, 30, 90]
 let range = 30
 
 // Averages use completed days only (today is still in progress) and only days
 // that have entries — an unlogged day is missing data, not a 0-calorie day.
-export function renderTrends(container, { history, todayMeals, settings }) {
+export function renderTrends(container, opts) {
+  const { history, todayMeals, settings, checkins, onSaveSettings } = opts
   const totals = dailyTotals(history, todayMeals)
   const today = todayStr()
   const dates = Array.from({ length: range }, (_, i) => addDays(today, i - range))
@@ -28,6 +31,7 @@ export function renderTrends(container, { history, todayMeals, settings }) {
 
   container.innerHTML = `
     <header class="top-bar"><h1>Trends</h1></header>
+    ${maintCardHtml(totals, checkins, settings, today)}
     <div class="segmented track" id="rangeToggle">
       ${RANGES.map(r => `<button type="button" data-r="${r}" class="${r === range ? 'active' : ''}">${r} days</button>`).join('')}
     </div>
@@ -71,8 +75,15 @@ export function renderTrends(container, { history, todayMeals, settings }) {
     `}
   `
   container.querySelectorAll('#rangeToggle button').forEach(b => {
-    b.onclick = () => { range = Number(b.dataset.r); renderTrends(container, { history, todayMeals, settings }) }
+    b.onclick = () => { range = Number(b.dataset.r); renderTrends(container, opts) }
   })
+  const use = container.querySelector('#maintUse')
+  if (use) use.onclick = () => reviewMaintenance(settings, learnedFor(totals, checkins, settings, today), onSaveSettings)
+  const keep = container.querySelector('#maintKeep')
+  if (keep) keep.onclick = () => {
+    try { localStorage.setItem(KEPT_KEY, keep.dataset.learned) } catch { /* asked again next time */ }
+    renderTrends(container, opts)
+  }
 }
 
 // Solid bars: in range purple, under light purple, over navy (History's colours).
@@ -136,4 +147,43 @@ function topFoodsHtml(history, dates) {
       <div class="meal-main"><div class="meal-name">${escapeHtml(name)}</div><div class="meal-sub">${fmtNum(c.kcal / c.n)} kcal avg</div></div>
       <div class="meal-right"><div class="meal-kcal">×${c.n}</div></div>
     </div>`).join('')
+}
+
+/* ── learned maintenance (Hall & Chow 2011; goalCalc.js learnMaintenance) ── */
+
+const KEPT_KEY = 'nutrilog_maint_kept' // the learned value the user chose to keep the plan over
+const learnedFor = (totals, checkins, settings, today) =>
+  learnMaintenance(totals, checkins, { today, bodyfat: settings.bodyfat })
+
+// A suggestion only: Use opens the Settings review sheet, Keep hides the
+// buttons until the learned value moves 50+ kcal from the one kept.
+function maintCardHtml(totals, checkins, settings, today) {
+  const m = learnedFor(totals, checkins, settings, today)
+  if (!m) return ''
+  const plan = maintenanceOf(settings)
+  const diff = m.kcal - plan
+  let kept = null
+  try { kept = Number(localStorage.getItem(KEPT_KEY)) || null } catch { /* none */ }
+  const matches = Math.abs(diff) < 50
+  const wasKept = kept != null && Math.abs(kept - m.kcal) < 50
+  const since = new Date(m.since + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const slope = Math.abs(m.slopeKgWeek) < 0.005 ? 'held steady' : `moved ${m.slopeKgWeek > 0 ? '+' : '−'}${Math.abs(m.slopeKgWeek).toFixed(2)} kg a week`
+  return `
+    <section class="dark-block maint-card">
+      <div class="dark-top">
+        <div>
+          <div class="dark-k">Maintenance, learned from your log</div>
+          <div class="dark-big">≈${fmtNum(m.kcal)}<small> kcal</small></div>
+        </div>
+        <div class="dark-side">plan uses<br><b>${fmtNum(plan)}</b></div>
+      </div>
+      <div class="dark-note">Since ${since} you logged ${fmtNum(m.avgKcal)} a day (${m.days} of ${m.span} days) and your weight trend ${slope}.
+        ${m.weighIns} weigh-ins${m.mixedTiming ? ' at mixed times, so treat this as rough' : ''}.${m.lowDays ? ` ${m.lowDays} logged day${m.lowDays === 1 ? '' : 's'} under 1,200 kcal may be part-logged.` : ''}</div>
+      ${matches ? `<div class="maint-status">Matches your plan.</div>`
+        : wasKept ? `<div class="maint-status">You kept ${fmtNum(plan)}. Asked again if this moves 50+ kcal.</div>`
+        : `<div class="maint-actions">
+            <button type="button" class="maint-use" id="maintUse">Use ${fmtNum(m.kcal)}</button>
+            <button type="button" class="maint-keep" id="maintKeep" data-learned="${m.kcal}">Keep ${fmtNum(plan)}</button>
+          </div>`}
+    </section>`
 }

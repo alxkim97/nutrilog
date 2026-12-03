@@ -39,8 +39,11 @@
 // + …Min/…Max, satFatPct, addedSugarCap, cholesterolManagement, checkinFreq,
 // reminderEnabled/Time, displayName, theme, variant, macroOrder, streakOrder,
 // streakMacros, templateOrder, widgetHide, showWeightWidget, dayNotes {date: note|null}
-// (merged per date). Not savedAt / deletedDates. kcalTarget is added automatically
-// (desktop formula) when a goal input changes. Changing macros turns on "custom
+// (merged per date); v3 (Phase 2, needs the "v3 Phase 2" SQL): goalType (lose|maintain|build),
+// goalDate (YYYY-MM-DD|null), maintKcal, maintWeeks. Not savedAt / deletedDates / preV3.
+// Targets follow automatically when a goal input changes: on a v3 profile (has goalType,
+// custom numbers off) every target key from the v3 engine (targetsFor); otherwise
+// kcalTarget from the old desktop formula. Changing macros turns on "custom
 // macros". All logged + undoable. After a change, the user restarts the desktop app
 // before editing there (it doesn't re-read settings while open, until the next release).
 // Photo workflow: `photos` → look at each file → match foods (`foods <text>`) or
@@ -57,7 +60,7 @@ import { tmpdir } from 'os'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import { entryToRow, foodToRow, rowToEntry, rowToFood } from '../src/rowsShape.js'
-import { kcalTargetFor, KCAL_INPUTS } from '../src/goalCalc.js'
+import { kcalTargetFor, KCAL_INPUTS, targetsFor, targetKeys, maintenanceOf } from '../src/goalCalc.js'
 
 const SESSION_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '.nutrilog-session.json')
 const SUPA_URL = 'https://jpsisvaprkrcyvwnmasb.supabase.co'
@@ -388,7 +391,8 @@ const commands = {
     console.log(`Profile ${ctx.profile} — saved ${s.savedAt ? new Date(s.savedAt).toLocaleString('en-GB') : '?'}`)
     console.log(`Body:   ${v('weight')} kg · ${v('height')} cm · age ${v('age')} · ${v('gender')} · body fat ${v('bodyfat')}% · activity ×${v('activity')}`)
     console.log(`Goal:   ${GOAL_NAMES[s.goal] || v('goal')} · target weight ${v('goalwt')} kg · ${v('weeks')} wk from ${v('planStartDate')}${s.lifetime ? ' · lifetime mode' : ''}`)
-    console.log(`kcal:   target ${v('kcalTarget')} (formula now: ${kcalTargetFor(s)}) · range ${v('kcalMin')}–${v('kcalMax')}`)
+    if (s.goalType) console.log(`v3:     ${s.goalType} · maintenance ${maintenanceOf(s)}${s.maintWeeks ? ` (learned, ${s.maintWeeks} wk)` : ''}${s.goalDate ? ` · by ${s.goalDate}` : ''} · engine now: ${targetsFor(s).kcal.target}${s.preV3 ? ' · preV3 kept' : ''}`)
+    console.log(`kcal:   target ${v('kcalTarget')} (${s.goalType ? 'v2 ' : ''}formula now: ${kcalTargetFor(s)}) · range ${v('kcalMin')}–${v('kcalMax')}`)
     console.log(`Macros: P ${range('protein')} · C ${range('carbs')} · F ${range('fat')} · Fi ${range('fiber')} g${s.macroCustomized ? ' · custom' : ' · auto'}${s.cholesterolManagement ? ' · cholesterol mgmt ON' : ''}`)
     console.log(`Caps:   added sugar ${s.addedSugarCap ?? 25} g · sat fat ${s.satFatPct ?? 10}% kcal`)
     if (args.includes('--json')) console.log(JSON.stringify(s, null, 2))
@@ -399,8 +403,17 @@ const commands = {
     const apply = args.includes('--apply'), confirmed = args.includes('--confirmed')
     if (apply) requireEdit(ctx)
     const s = await readSettings(ctx)
-    // Keep the kcal target in step with the desktop formula when a goal input changes.
-    if (!('kcalTarget' in patch) && Object.keys(patch).some(k => KCAL_INPUTS.includes(k))) {
+    // Keep the targets in step when a goal input changes: v3 engine on a v3 profile,
+    // else the kcal target from the old desktop formula.
+    const merged = { ...s, ...patch }
+    const V3_INPUTS = ['goalType', 'maintKcal', 'goalwt', 'weight', 'bodyfat', 'cholesterolManagement', 'macroCustomized']
+    if (merged.goalType && !merged.macroCustomized) {
+      if (Object.keys(patch).some(k => V3_INPUTS.includes(k))) {
+        for (const [k, val] of Object.entries(targetKeys(targetsFor(merged)))) if (!(k in patch) && s[k] !== val) patch[k] = val
+        // otherwise the SQL turns "custom macros" on whenever macro keys change
+        if (!('macroCustomized' in patch)) patch.macroCustomized = false
+      }
+    } else if (!('kcalTarget' in patch) && Object.keys(patch).some(k => KCAL_INPUTS.includes(k))) {
       const t = kcalTargetFor({ ...s, ...patch })
       if (t !== s.kcalTarget) patch.kcalTarget = t
     }

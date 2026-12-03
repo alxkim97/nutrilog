@@ -31,12 +31,24 @@ window.fetch = async (input, init = {}) => {
 }
 
 // ── sample data (Alex-like numbers; the v2.21 targets) ──
-const settings = {
+let settings = {
+  gender: 'M', age: 28, height: 191, weight: 75.7, bodyfat: 15, activity: 1.2, goal: '300', goalwt: 80, weeks: 20,
   kcalTarget: 2532, kcalMin: 2400, kcalMax: 2700,
-  protein: 160, proteinMin: 136, carbs: 331, carbsMin: 291, carbsMax: 358,
+  protein: 160, proteinMin: 136, proteinMax: null, carbs: 331, carbsMin: 291, carbsMax: 358,
   fat: 63, fatMin: 56, fatMax: 70, fiber: 35, fiberMin: 28, fiberMax: 44,
-  satFatPct: 6, addedSugarCap: 25,
+  satFatPct: 6, addedSugarCap: 25, macroCustomized: true, cholesterolManagement: true, reminderEnabled: false, reminderTime: '20:00',
 }
+// &saved = as it looks after the first v3 save (new keys + preV3)
+if (params.has('saved')) {
+  settings = { ...settings, preV3: { ...settings }, goalType: 'build', maintKcal: 2232, maintWeeks: 0, macroCustomized: false,
+    proteinMin: 121, carbsMin: 285, carbsMax: 411, fatMax: 98, fiberMin: 25, fiberMax: null, addedSugarCap: 36 }
+}
+// Weigh-ins every ~9 days over the sampled 13 weeks, creeping up ~0.1 kg/wk
+// so the learned-maintenance card has something to suggest.
+const checkins = Array.from({ length: 10 }, (_, i) => ({
+  date: iso(dayOffset(-92 + i * 9), 8, 30), weight: Math.round((75 + i * 0.13 + Math.sin(i * 1.7) * 0.3) * 20) / 20,
+  timing: i % 3 ? 'postworkout' : 'morning',
+}))
 const FOODS = [
   ['Homemade Muesli Mix', 'tbsp', 4, 128, 3, 20, 4, 2, 'breakfast'],
   ['Meiji milk, no added sugar', 'ml', 250, 160, 9, 12, 8, 0, 'breakfast'],
@@ -110,6 +122,7 @@ async function main() {
   screen.className = 'screen view-' + (view === 'log' ? 'add' : view === 'claude' ? 'claudeLog' : view)
   app.appendChild(screen)
   const noop = () => {}
+  const refuse = async () => { throw new Error('Preview: nothing is saved') }
 
   if (view === 'today' || view === 'edit') {
     renderToday(screen, { profile, profiles: [profile], settings, todayMeals, history, photos, offline: false, foodLibrary, onChanged: noop, onAdd: noop, onOpenSettings: noop })
@@ -120,9 +133,14 @@ async function main() {
   } else if (view === 'history') {
     renderHistory(screen, { history, todayMeals, settings, profile, onChanged: noop })
   } else if (view === 'trends') {
-    renderTrends(screen, { history, todayMeals, settings })
+    renderTrends(screen, { history, todayMeals, settings, checkins, onSaveSettings: refuse })
+    if (params.has('review')) screen.querySelector('#maintUse')?.click()
   } else if (view === 'settings') {
-    renderSettings(screen, { session, profiles: [profile], profile, settings, onSwitchProfile: noop, onSignedOut: noop, onOpenClaudeLog: noop, onClaudeAccessChanged: noop })
+    renderSettings(screen, { session, profiles: [profile], profile, settings, onSaveSettings: refuse, onSwitchProfile: noop, onSignedOut: noop, onOpenClaudeLog: noop, onClaudeAccessChanged: noop })
+    if (params.has('custom')) screen.querySelector('#toggleCustom')?.click()
+    if (params.has('sources')) screen.querySelector('#toggleSources')?.click()
+    if (params.has('lose')) screen.querySelector('[data-goal="lose"]')?.click()
+    if (params.has('review')) screen.querySelector('#reviewSave')?.click()
   } else if (view === 'claude') {
     screen.innerHTML = `
       <header class="log-head">

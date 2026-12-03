@@ -1,5 +1,5 @@
 import phoneCss from './style.css?inline'
-import { getSession, onAuthChange, fetchProfilesAndSettings, fetchFoodLibrary, fetchDayMeals, fetchHistory, subscribeChanges } from './supabase.js'
+import { getSession, onAuthChange, fetchProfilesAndSettings, fetchFoodLibrary, fetchDayMeals, fetchHistory, subscribeChanges, fetchCheckins, saveSettingsPatch } from './supabase.js'
 import { renderAuth } from './views/auth.js'
 import { renderToday } from './views/today.js'
 import { renderQuickAdd } from './views/quickAdd.js'
@@ -39,6 +39,7 @@ const state = {
   todayMeals: [],
   history: [],
   photos: [],
+  checkins: [],
   offline: false,
   loadedAt: 0,
   loadedDate: null,
@@ -50,6 +51,15 @@ const claudeBanner = createClaudeBanner({ onOpenLog: () => setView('claudeLog'),
 
 const currentProfile = () => state.profiles.find(p => p.id === state.profileId) || { id: state.profileId, name: state.profileId || '' }
 const currentSettings = () => state.settingsByProfile[state.profileId] || {}
+
+// v3 Settings / maintenance card: write a patch (read-modify-write, freezes
+// preV3 on the first save), then show the saved blob everywhere.
+async function saveSettings(patch) {
+  const id = state.profileId
+  state.settingsByProfile[id] = await saveSettingsPatch(id, patch)
+  saveOfflineCopy()
+  render()
+}
 
 function readActiveProfile() {
   try { return localStorage.getItem(PROFILE_KEY) || 'alex' } catch { return 'alex' }
@@ -65,6 +75,11 @@ async function loadProfileData() {
     // the inbox is extra: if it can't load, the day still shows
     fetchPhotos(state.profileId).catch(e => { console.warn('Photo inbox not loaded:', e); return state.photos }),
   ])
+  // weigh-ins only feed the learned-maintenance card: never hold up the day
+  fetchCheckins(state.profileId).then(c => {
+    state.checkins = c
+    if (state.view === 'trends' && !state.loading && !isOverlayOpen()) render()
+  }).catch(e => console.warn('Check-ins not loaded:', e))
   state.todayMeals = todayMeals
   state.history = history
   state.photos = photos
@@ -156,7 +171,7 @@ function signedOut() {
   claudeBanner.clear()
   unwatch?.()
   unwatch = null
-  Object.assign(state, { session: null, view: 'today', profiles: [], profileId: null, settingsByProfile: {}, foodLibrary: [], todayMeals: [], history: [], photos: [], offline: false })
+  Object.assign(state, { session: null, view: 'today', profiles: [], profileId: null, settingsByProfile: {}, foodLibrary: [], todayMeals: [], history: [], photos: [], checkins: [], offline: false })
   cacheClearAll()
 }
 
@@ -238,10 +253,11 @@ function renderImmediate() {
   } else if (state.view === 'history') {
     renderHistory(screen, { history: state.history, todayMeals: state.todayMeals, settings, profile, onChanged: refresh })
   } else if (state.view === 'trends') {
-    renderTrends(screen, { history: state.history, todayMeals: state.todayMeals, settings })
+    renderTrends(screen, { history: state.history, todayMeals: state.todayMeals, settings, checkins: state.checkins, onSaveSettings: saveSettings })
   } else if (state.view === 'settings') {
     renderSettings(screen, {
-      session: state.session, profiles: state.profiles, profile, settings,
+      session: state.session, profiles: state.profiles, profile, settings, offline: state.offline,
+      onSaveSettings: saveSettings,
       onSwitchProfile: switchProfile,
       onSignedOut: () => { signedOut(); render() },
       onOpenClaudeLog: () => setView('claudeLog'),
