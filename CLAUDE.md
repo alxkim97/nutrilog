@@ -1,6 +1,6 @@
 # NutriLog — handoff (updated 2026-12-06)
 
-## Phase 3b (desktop Today in the phone look) BUILT 2026-12-06 on top of 3a, NOT committed; 3a + 3b ship together as v2.24.0 when the user says "push"
+## Phase 3a + 3b SHIPPED as v2.24.0 on 2026-12-06 (a8f503f, Vercel live, Windows release published). Next: 3c History, 3d Foods
 - User asked 2026-12-06: "import the mobile aesthetic into the PC version, esp the Today page; leave icon in app" (read as: keep the app's icons, incl. the category icons in the meal table). Preview (same link as 3a, updated): https://claude.ai/artifact/7WhcdpoauXqjtM1RFUqHkT
 - **Today layout** (shell.html `#page-today` → `.desk-today` grid): left `.dt-main` = `#v3TodayTop` (v3: phone `heroHtml` / `macroCardHtml` / `capsHtml`, now exported from views/today.js; desktop CSS lays the hero out as number left + 25 tall cells right), pending + template-suggestion widgets, the legacy meal table (`.dt-log`, restyled; Select/Undo/Redo/sort/filter unchanged; colour strip hidden, category badge with icon kept), streak + weigh-in widgets, weekly chart. Right `.dt-side` `#v3LogPanel` = phone `renderQuickAdd` in new `panel` mode + a Templates grid.
 - **quickAdd.js panel mode** (phone unchanged): `panel` (no close button, actions not docked, no "Save & add another", stays on the meal after Add, time follows the clock until edited), `logFn` and `addToLibraryFn` (default to the phone's Supabase calls).
