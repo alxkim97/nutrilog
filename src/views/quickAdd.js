@@ -12,6 +12,10 @@ const isNum = v => typeof v === 'number' && isFinite(v)
 // Also used inside a sheet (Photo inbox → Log food): then `date`/`time`/
 // `category` start from the photo, `notes` is stamped on each entry, `onLogged`
 // gets every saved entry, and `inSheet` drops the page header (the sheet has its own).
+// `panel` (desktop Today, Phase 3b): a standing panel, no close button, the
+// actions not docked; after Add it stays on the same meal for the next item,
+// and the time follows the clock until it is edited. `logFn`/`addToLibraryFn`
+// let the desktop save through its own store (undo + autosave).
 // The foods logged most often in one meal, each as it was last logged (so the
 // amount is the usual one). Feeds the "Usual for dinner" list on Log.
 function usualFor(history, cat, limit = 6) {
@@ -28,13 +32,14 @@ function usualFor(history, cat, limit = 6) {
   return [...byName.values()].filter(f => f.n > 1).sort((a, b) => b.n - a.n).slice(0, limit).map(f => f.latest)
 }
 
-export function renderQuickAdd(container, { profile, foodLibrary, history = [], onSaved, onLoggedStay, onClose, date: fixedDate, time: startTime, category: startCategory, notes: entryNotes = '', inSheet = false, onLogged }) {
+export function renderQuickAdd(container, { profile, foodLibrary, history = [], onSaved, onLoggedStay, onClose, date: fixedDate, time: startTime, category: startCategory, notes: entryNotes = '', inSheet = false, onLogged, panel = false, logFn = logEntry, addToLibraryFn = addToFoodLibrary }) {
   let mode = 'search' // 'search' | 'custom'
   let query = ''
   let picked = null
   let amount = 1
   let category = startCategory || guessCategory()
   let time = startTime || nowTime()
+  let timeTouched = !!startTime
   const custom = { name: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '' }
 
   function scaled() {
@@ -56,7 +61,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, history = [], 
     container.innerHTML = `
       ${inSheet ? '' : `
       <header class="log-head">
-        <button class="icon-btn sq" id="logClose" type="button" aria-label="Close">${icon('x', 20)}</button>
+        ${panel ? '' : `<button class="icon-btn sq" id="logClose" type="button" aria-label="Close">${icon('x', 20)}</button>`}
         <h1>Log food</h1>
         <input id="timeInput" class="time-pill" type="time" value="${time}" aria-label="Time" />
       </header>`}
@@ -69,9 +74,9 @@ export function renderQuickAdd(container, { profile, foodLibrary, history = [], 
       </div>
       <div id="modeBody"></div>
       ${inSheet ? `<label for="timeInput">Time</label><input id="timeInput" type="time" value="${time}" />` : ''}
-      <div class="log-actions ${inSheet ? '' : 'docked'}">
+      <div class="log-actions ${inSheet || panel ? '' : 'docked'}">
         <button class="btn" id="saveBtn" type="button"></button>
-        <button class="btn secondary" id="saveStayBtn" type="button">${icon('plus', 18)} Save &amp; add another</button>
+        ${panel ? '' : `<button class="btn secondary" id="saveStayBtn" type="button">${icon('plus', 18)} Save &amp; add another</button>`}
       </div>
     `
     container.querySelector('#logClose')?.addEventListener('click', () => onClose?.())
@@ -90,9 +95,10 @@ export function renderQuickAdd(container, { profile, foodLibrary, history = [], 
         updateSummary()
       }
     })
-    container.querySelector('#timeInput').oninput = e => { time = e.target.value }
-    container.querySelector('#saveBtn').onclick = () => save(false)
-    container.querySelector('#saveStayBtn').onclick = () => save(true)
+    container.querySelector('#timeInput').oninput = e => { time = e.target.value; timeTouched = true }
+    container.querySelector('#saveBtn').onclick = () => save(panel)
+    const stay = container.querySelector('#saveStayBtn')
+    if (stay) stay.onclick = () => save(true)
     drawModeBody()
     updateSummary()
   }
@@ -230,6 +236,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, history = [], 
 
   async function save(stay) {
     const date = fixedDate || todayStr()
+    if (panel && !timeTouched) time = nowTime()
     let entry
     if (mode === 'search') {
       if (!picked) { toast('Search and pick a food first'); return }
@@ -257,20 +264,20 @@ export function renderQuickAdd(container, { profile, foodLibrary, history = [], 
 
     const saveBtn = container.querySelector('#saveBtn')
     const stayBtn = container.querySelector('#saveStayBtn')
-    const btn = stay ? stayBtn : saveBtn
+    const btn = stay && stayBtn ? stayBtn : saveBtn
     const restoreLabel = btn.innerHTML
     saveBtn.disabled = true
-    stayBtn.disabled = true
+    if (stayBtn) stayBtn.disabled = true
     btn.textContent = 'Saving…'
     try {
-      const saved = await logEntry(profile.id, date, entry)
+      const saved = await logFn(profile.id, date, entry)
       await onLogged?.(saved)
       // A custom food goes into the shared library too, so search finds it next time.
       if (mode === 'custom') {
-        addToFoodLibrary({ name: entry.name, serving: 1, unit: 'serving', kcal: entry.kcal, protein: entry.protein, fat: entry.fat, carbs: entry.carbs, fiber: entry.fiber })
+        addToLibraryFn({ name: entry.name, serving: 1, unit: 'serving', kcal: entry.kcal, protein: entry.protein, fat: entry.fat, carbs: entry.carbs, fiber: entry.fiber })
       }
       if (stay) {
-        toast(`Logged ${entry.name} — add another`)
+        toast(panel ? `Logged ${entry.name}` : `Logged ${entry.name} — add another`)
         onLoggedStay?.()
         resetForAnother()
       } else {
@@ -280,7 +287,7 @@ export function renderQuickAdd(container, { profile, foodLibrary, history = [], 
     } catch (e) {
       toast(e.message || 'Failed to save')
       saveBtn.disabled = false
-      stayBtn.disabled = false
+      if (stayBtn) stayBtn.disabled = false
       btn.innerHTML = restoreLabel
     }
   }

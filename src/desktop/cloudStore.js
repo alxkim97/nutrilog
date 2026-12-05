@@ -450,6 +450,15 @@ export const NutriCloud = {
     })
   },
 
+  // The v3 Settings page saves through supabase.js saveSettingsPatch (it freezes
+  // preV3); the blob it wrote becomes this window's settings, as if just read
+  // back. Queued behind any save in flight, for the same profile only.
+  adoptSettings(pid, value) {
+    return serialize(async () => {
+      if (S && pid === profileId && value) S.settings = clone(value)
+    })
+  },
+
   // cb({ dates: ['YYYY-MM-DD', …], foods: bool }) after another device changes something.
   onRemoteChange(cb) { listeners.add(cb); return () => listeners.delete(cb) },
 

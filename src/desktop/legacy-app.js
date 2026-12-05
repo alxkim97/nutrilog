@@ -18,7 +18,6 @@ let _appVersion = 'web';
 let _profiles = [{ id: 'alex', name: 'Alex' }];
 let _activeProfile = 'alex';
 let _activeProfileName = 'Alex';
-let _simpleMode = false;
 let _recipes = {};
 
 /* ── Auth helpers ── */
@@ -170,26 +169,8 @@ function updateProfileToggle(){
       `<button class="profile-btn${p.id===_activeProfile?' active':''}" onclick="switchProfile('${p.id}')">${esc(p.name)}</button>`
     ).join('');
   }
-  // Topbar pill removed — sidebar toggle is sufficient
-  renderProfileSettings();
 }
 
-function renderProfileSettings(){
-  const el=document.getElementById('profile-settings-list');
-  if(!el)return;
-  el.innerHTML=_profiles.map(p=>`
-    <div class="srow" style="gap:8px;padding:8px 0;border-bottom:1px solid var(--border);">
-      <div style="flex:1;">
-        <div class="srow-label">${esc(p.name)}${p.id===_activeProfile?' <span style="color:var(--accent);font-size:10px;font-family:var(--fm);">● active</span>':''}</div>
-        <div class="srow-sub" style="font-family:var(--fm);">id: ${esc(p.id)}</div>
-      </div>
-      <input type="text" value="${esc(p.name)}" maxlength="20"
-        style="width:110px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:8px;font-size:12px;outline:none;text-align:right;"
-        onchange="renameProfile('${p.id}',this.value)">
-      ${_profiles.length>1?`<button class="btn btn-ghost danger" onclick="deleteProfile('${p.id}')" style="padding:5px 10px;font-size:12px;" title="Delete profile">✕</button>`:''}
-    </div>`
-  ).join('');
-}
 
 /* ── First-run setup ── */
 function maybeShowFirstRun(){
@@ -240,7 +221,7 @@ async function switchProfile(id){
     const todayNav=document.getElementById('nav-today');
     if(todayNav)showPage('today',todayNav);
     buildRings();buildSidebarRows();render();
-    updateCalc();updateMacroCalc();
+    window.v3SettingsChanged?.();
     renderStatsDashboard();
     renderQuickTemplates();renderRecentMeals();renderTplSuggestion();renderPendingWidget();
     toast('Switched to '+name,'ok');
@@ -249,83 +230,9 @@ async function switchProfile(id){
   }
 }
 
-async function renameProfile(id,name){
-  name=(name||'').trim();
-  if(!name)return;
-  const p=_profiles.find(p=>p.id===id);
-  if(!p)return;
-  p.name=name;
-  await window.NutriCloud.saveProfiles(_profiles).catch(e=>toast('Couldn\'t save profiles — '+(e.message||e),'err'));
-  if(id===_activeProfile)_activeProfileName=name;
-  updateProfileToggle();
-  toast('Profile renamed','ok');
-}
 
-async function addProfileFromInput(){
-  const input=document.getElementById('s-new-profile-name');
-  const name=(input?.value||'').trim();
-  if(!name){toast('Enter a name first','err');return;}
-  const id=makeProfileId(name);
-  const newProfile={id,name};
-  _profiles.push(newProfile);
-  await window.NutriCloud.saveProfiles(_profiles).catch(e=>toast('Couldn\'t save profiles — '+(e.message||e),'err'));
-  if(input)input.value='';
-  updateProfileToggle();
-  toast(`Profile "${name}" added — switch to it to start tracking`,'ok');
-}
 
-async function deleteProfile(id){
-  if(_profiles.length<=1){toast('Cannot delete the only profile','err');return;}
-  if(id===_activeProfile){toast('Switch to another profile before deleting this one','err');return;}
-  const p=_profiles.find(p=>p.id===id);
-  showConf(`Delete "${p?.name||id}"?`,'Removes this profile from the sidebar. Cloud data is kept — you can restore it by adding the same profile name again.','Delete',async()=>{
-    _profiles=_profiles.filter(p=>p.id!==id);
-    await window.NutriCloud.saveProfiles(_profiles).catch(e=>toast('Couldn\'t save profiles — '+(e.message||e),'err'));
-    updateProfileToggle();
-    toast('Profile removed','ok');
-  });
-}
-/* ── Simple Mode ── */
-function applySimpleMode(on){
-  _simpleMode=on;
-  document.body.classList.toggle('simple-mode',on);
-  const btn=document.getElementById('simpleModeToggle');
-  if(btn)btn.textContent=on?'On':'Off';
-  const sidebarToggle=document.getElementById('sidebarSimpleToggle');
-  if(sidebarToggle)sidebarToggle.classList.toggle('active',on);
-  const sidebarPill=document.getElementById('sidebarSimplePill');
-  if(sidebarPill)sidebarPill.textContent=on?'On':'Off';
-  // If on a hidden page, redirect to Today
-  if(on){
-    const hidden=['page-analysis','page-projection'];
-    if(hidden.some(id=>document.getElementById(id)?.classList.contains('active'))){
-      const todayNav=document.getElementById('nav-today');
-      if(todayNav)showPage('today',todayNav);
-    }
-  }
-}
-function toggleSimpleMode(){
-  applySimpleMode(!_simpleMode);
-  Store.get('nutrilog_settings').then(s=>{
-    Store.set('nutrilog_settings',{...(s||{}),simpleMode:_simpleMode,savedAt:new Date().toISOString()});
-  }).catch(()=>{});
-}
-let _goalSetupOpen=false;
-function toggleGoalSetup(){
-  _goalSetupOpen=!_goalSetupOpen;
-  document.getElementById('goalSetupBody')?.classList.toggle('open',_goalSetupOpen);
-  document.getElementById('goalSetupChevron')?.classList.toggle('open',_goalSetupOpen);
-}
 
-function saveDisplayName(){
-  _displayName=(document.getElementById('s-display-name')?.value||'').trim();
-  // Persist immediately alongside settings without a full saveSettings() call
-  Store.get('nutrilog_settings').then(s=>{
-    Store.set('nutrilog_settings',{...(s||{}),displayName:_displayName,savedAt:new Date().toISOString()});
-  }).catch(()=>{});
-  // Update badge live
-  if(_supaUser)setSyncBadge('online',syncName());
-}
 function setSyncBadge(state, label){
   const dot=document.getElementById('syncDot');
   const lbl=document.getElementById('syncLabel');
@@ -524,7 +431,6 @@ async function refreshFromCloudCache({keepMeals=false}={}){
   buildSidebarRows();render();renderRecipes();
   if(document.getElementById('page-history')?.classList.contains('active'))renderCalendar();
   renderQuickTemplates();renderRecentMeals();renderTplSuggestion();renderPendingWidget();
-  setTimeout(()=>{if(typeof clearDirty==='function')clearDirty();},50);
 }
 
 /* ── Store: the cloud (window.NutriCloud — src/desktop/cloudStore.js) ──
@@ -633,7 +539,8 @@ async function takeBlobsFromCloud(force){
     if(changed.includes('nutrilog_settings')){
       await loadSettings();
       try{dayNotes=(await Store.get('nutrilog_daynotes'))||{};}catch{}
-      updateCalc();updateMacroCalc();buildRings();buildSidebarRows();render();
+      buildRings();buildSidebarRows();render();
+      window.v3SettingsChanged?.();
     }
     if(changed.includes('nutrilog_templates')){
       mealTemplates=(await Store.get('nutrilog_templates'))||{};
@@ -643,7 +550,6 @@ async function takeBlobsFromCloud(force){
     }
     if(changed.includes('nutrilog_recipes')){_recipes=(await Store.get('nutrilog_recipes'))||{};renderRecipes();}
     // check-ins are read from the store each time they're shown
-    if(!formDirty)setTimeout(()=>{if(typeof clearDirty==='function')clearDirty();},0);
   }catch(e){console.warn('Settings refresh failed',e);}
 }
 window.addEventListener('focus',()=>takeBlobsFromCloud());
@@ -997,7 +903,6 @@ let confCb=null;
 let selCat='breakfast';
 let pasteOpen=false;
 let acIdx=-1;
-let isDark=true;
 // serving recalc state
 let baseServingRef=null; // {serving, kcal, protein, fat, carbs, fiber} per base unit
 // history multi-select
@@ -1082,17 +987,12 @@ __onReady(async ()=>{
   if(IS_ELECTRON&&window.electronAPI?.onUpdateStatus){
     window.electronAPI.onUpdateStatus(handleUpdateStatus);
   }
-  // Restore persisted theme + variant before first render to avoid flash
-  const _savedTheme=localStorage.getItem('nutrilog_theme');
-  if(_savedTheme==='light'){isDark=false;document.body.classList.add('light');document.getElementById('themeBtn').textContent='☀️';}
-  const _savedVariant=localStorage.getItem('nutrilog_variant');
-  if(_savedVariant&&_savedVariant!=='default')document.body.dataset.variant=_savedVariant;
   tick(); setInterval(tick,1000);
   // Daily reminder: check every minute
   let _lastReminderDate='';
   setInterval(()=>{
-    const enabled=document.getElementById('s-reminder-enabled')?.checked;
-    const remTime=document.getElementById('s-reminder-time')?.value||'20:00';
+    const _s=savedSettings();const enabled=!!_s.reminderEnabled;
+    const remTime=_s.reminderTime||'20:00';
     if(!enabled)return;
     const now=new Date();
     const hh=pad2(now.getHours()),mm=pad2(now.getMinutes());
@@ -1128,9 +1028,6 @@ __onReady(async ()=>{
   renderStatsDashboard();
   renderTplSuggestion(); // once per session — not hooked into render() itself, which fires far too often for a full history scan
   await autoLoad();
-  updateCalc();
-  updateMacroCalc();
-  updateGoalFields();
   _achCheckins=await loadCheckins().catch(()=>[]);
   checkNewAchievements();
   _supaUser=window.NutriCloud.user;
@@ -1183,25 +1080,29 @@ async function handleDayRollover(prevDate){
 }
 
 /* ═══ NAV ═══ */
-const PAGE_TITLES={today:'Today',history:'History',analysis:'Analysis',projection:'Projection',foods:'Food Database',settings:'Settings',references:'References'};
+// v3 pages: Today, History, Trends (page id "analysis"), Foods, Settings, Claude activity.
+// Settings and the top of Trends are drawn by v3.js (window.v3RenderSettings / v3RenderTrends).
+const PAGE_TITLES={today:'Today',history:'History',analysis:'Trends',foods:'Foods',settings:'Settings'};
 function showPage(name,el){
+  const page=document.getElementById('page-'+name);
+  if(!page)return;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  document.getElementById('page-'+name).classList.add('active');
-  document.querySelectorAll('.nav-item, .bnav-item, .bnav-more-item').forEach(n=>n.classList.remove('active'));
+  page.classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.querySelectorAll(`[data-page="${name}"]`).forEach(n=>n.classList.add('active'));
-  document.getElementById('bnavMoreBtn')?.classList.toggle('active',['analysis','foods','references','settings'].includes(name));
-  document.getElementById('bnavMoreMenu')?.classList.remove('open');
   document.getElementById('pageTitle').textContent=PAGE_TITLES[name]||name;
+  document.body.dataset.page=name;
+  if(name==='today'){window.v3RenderToday?.();}
   if(name==='history'){renderCalendar();}
   if(name==='foods'){renderFoodDb();}
-  if(name==='analysis'){renderAnalysis();markAchievementsViewed();} // renderAnalysis() renders the achievement grid
-  if(name==='projection'){renderProjection();}
-  if(name==='settings'){renderStatsDashboard();}
+  if(name==='analysis'){window.v3RenderTrends?.();renderStatsDashboard();renderAnalysis();markAchievementsViewed();} // renderAnalysis() renders the achievement grid
+  if(name==='settings'){window.v3RenderSettings?.();}
 }
 
 /* ═══ RINGS ═══ */
 function buildRings(){
   const row=document.getElementById('ringsRow');
+  if(!row)return; // Today's top is drawn by v3 (Phase 3b)
   row.innerHTML='';
   getMACROS().forEach(m=>{
     const floorKey=DQ_FLOOR_KEYS.has(m.key); // floor macro (fiber): no red "over" zone, ring scale = the goal
@@ -1296,72 +1197,18 @@ function render(){
     return ta<tb?-1:ta>tb?1:0;
   });
   const T=totals();
+  // Sidebar mini-bars (hidden box, kept for buildSidebarRows); the rings and the
+  // calorie bar were replaced by the v3 top of Today (v3.js renderTodayTop).
   MACROS.forEach(m=>{
     const v=T[m.key];
-    const floorKey=DQ_FLOOR_KEYS.has(m.key); // floor macro (fiber): the ring is progress toward a goal, never a warning
+    const floorKey=DQ_FLOOR_KEYS.has(m.key);
     const maxRef=(!floorKey&&TGT_MAX[m.key]!=null)?Math.max(TGT[m.key],TGT_MAX[m.key]):TGT[m.key];
-    const ringPct=Math.min(v/maxRef,1);
-    const displayPct=Math.round(v/TGT[m.key]*100);
-    const isRedline=!floorKey&&TGT_MAX[m.key]!=null&&v>TGT_MAX[m.key];
-    const isWarn=!floorKey&&!isRedline&&v>TGT[m.key];
-    const col=isRedline?'var(--c-redline)':isWarn?'var(--c-warn)':m.col;
-    document.getElementById('rp_'+m.key).style.strokeDashoffset=(CIRC*(1-ringPct)).toFixed(2);
-    document.getElementById('rv_'+m.key).textContent=f1(v);
-    document.getElementById('rv_'+m.key).style.color=col;
-    document.getElementById('rpt_'+m.key).textContent=displayPct+'%';
-    document.getElementById('rpt_'+m.key).style.color=col;
-    document.getElementById('rtgt_'+m.key).textContent='target '+TGT[m.key]+'g';
-    const rem=TGT[m.key]-v;
-    document.getElementById('rrem_'+m.key).textContent=rem>=0?f1(rem)+'g left':floorKey?'goal met':'+'+f1(-rem)+'g over';
-    document.getElementById('rrem_'+m.key).style.color=col;
-    const card=document.querySelector('.ring-card[data-key="'+m.key+'"]');
-    if(card){card.classList.toggle('state-warn',isWarn);card.classList.toggle('state-redline',isRedline);}
-    const rangeLbl=document.getElementById('rrange_'+m.key);
-    if(rangeLbl){
-      const mn=TGT_MIN[m.key], mx=TGT_MAX[m.key];
-      rangeLbl.textContent=(mn!=null||mx!=null)?[mn!=null?mn+'g min':'',mx!=null&&!floorKey?mx+'g max':''].filter(Boolean).join(' · '):'';
-    }
-    const sp=Math.min(ringPct*100,100);
-    document.getElementById('msf_'+m.key).style.width=sp+'%';
-    document.getElementById('msv_'+m.key).innerHTML='<strong>'+f1(v)+'</strong>/'+TGT[m.key]+'g';
+    const sf=document.getElementById('msf_'+m.key),sv=document.getElementById('msv_'+m.key);
+    if(sf)sf.style.width=Math.min(v/maxRef*100,100)+'%';
+    if(sv)sv.innerHTML='<strong>'+f1(v)+'</strong>/'+TGT[m.key]+'g';
   });
-  const kp=Math.min(T.kcal/TGT.kcal*100,100);
-  const kRatio=TGT.kcal>0?T.kcal/TGT.kcal:0;
-  document.getElementById('kcalCur').textContent=Math.round(T.kcal).toLocaleString();
-  document.getElementById('kcalTgt').textContent='/ '+TGT.kcal.toLocaleString()+' kcal';
-  const _kFill=document.getElementById('kcalFill');
-  _kFill.style.width=kp+'%';
-  _kFill.style.background=kRatio>1.1?'var(--c-redline)':kRatio>1.0?'var(--c-warn)':'';
-  const kr=TGT.kcal-T.kcal;
-  document.getElementById('kcalRem').textContent=kr>=0?Math.round(kr).toLocaleString():'+'+Math.round(-kr).toLocaleString()+' over';
-  document.getElementById('kcalRem').style.color=kRatio>1.1?'var(--c-redline)':kRatio>1.0?'var(--c-warn)':'';
-  document.getElementById('sKcal').textContent=Math.round(T.kcal).toLocaleString()+' kcal';
-  // Kcal zone bands + tick marks
-  const _kMin=TGT_MIN.kcal, _kMax=TGT_MAX.kcal;
-  const _gz=document.getElementById('kcalGreenZone');
-  const _rzRed=document.getElementById('kcalRedZone');
-  const _tMin=document.getElementById('kcalTickMin'),_tMax=document.getElementById('kcalTickMax');
-  const _ri=document.getElementById('kcalRangeInfo');
-  if(_kMin!=null&&TGT.kcal){
-    const minPct=Math.min(_kMin/TGT.kcal*100,100);
-    const maxPct=_kMax!=null?Math.min(_kMax/TGT.kcal*100,100):100;
-    if(_gz){_gz.style.display='block';_gz.style.left=minPct+'%';_gz.style.width=(maxPct-minPct)+'%';}
-    if(_rzRed){
-      if(_kMax!=null&&maxPct<100){_rzRed.style.display='block';_rzRed.style.left=maxPct+'%';_rzRed.style.width=(100-maxPct)+'%';}
-      else _rzRed.style.display='none';
-    }
-    if(_tMin){_tMin.style.display='block';_tMin.style.left=minPct+'%';_tMin.style.background='var(--green)';}
-    if(_tMax&&_kMax!=null){_tMax.style.display='block';_tMax.style.left=Math.min(maxPct,100)+'%';_tMax.style.background='var(--c-redline)';}
-    else if(_tMax)_tMax.style.display='none';
-    if(_ri){_ri.style.display='flex';
-      const _ml=document.getElementById('kcalMinLabel'),_mxl=document.getElementById('kcalMaxLabel');
-      if(_ml)_ml.textContent='min '+_kMin.toLocaleString()+' kcal';
-      if(_mxl)_mxl.textContent=_kMax!=null?'max '+_kMax.toLocaleString()+' kcal':'';}
-  } else {
-    if(_gz)_gz.style.display='none';if(_rzRed)_rzRed.style.display='none';
-    if(_tMin)_tMin.style.display='none';if(_tMax)_tMax.style.display='none';
-    if(_ri)_ri.style.display='none';
-  }
+  const _sk=document.getElementById('sKcal');
+  if(_sk)_sk.textContent=Math.round(T.kcal).toLocaleString()+' kcal';
   renderTable();
   renderWeeklySummary();
   renderWeekBudget();
@@ -1371,8 +1218,9 @@ function render(){
   renderDailySummary();
   renderSparklines();
   const n=meals.length;
-  document.getElementById('entryCount').textContent=n+' entr'+(n===1?'y':'ies');
+  const _ec=document.getElementById('entryCount');if(_ec)_ec.textContent=n+' entr'+(n===1?'y':'ies');
   document.getElementById('todayBadge').textContent=n;
+  window.v3RenderToday?.();
 }
 
 /* ═══ WEEKLY SUMMARY ═══ */
@@ -1682,10 +1530,11 @@ function drawTrendLine(kcals,maxKcal){
 }
 
 async function renderStreaks(){
-  const showProtein=document.getElementById('s-streak-protein')?.checked??true;
-  const showFiber=document.getElementById('s-streak-fiber')?.checked??true;
-  const showCarbs=document.getElementById('s-streak-carbs')?.checked??false;
-  const showFat=document.getElementById('s-streak-fat')?.checked??false;
+  const _sm=savedSettings().streakMacros||{};
+  const showProtein=_sm.protein??true;
+  const showFiber=_sm.fiber??true;
+  const showCarbs=_sm.carbs??false;
+  const showFat=_sm.fat??false;
 
   const macros=[
     {key:'protein',label:'Protein Streak',col:'var(--mp)',show:showProtein,tgtKey:'protein',icon:'🥩'},
@@ -1724,7 +1573,7 @@ async function renderStreaks(){
   shownKeys.forEach(k=>{if(!streakOrder.includes(k))streakOrder.push(k);});
   results.sort((a,b)=>streakOrder.indexOf(a.key)-streakOrder.indexOf(b.key));
 
-  const showWeight=document.getElementById('s-show-weight-widget')?.checked??true;
+  const showWeight=savedSettings().showWeightWidget??true;
   const container=document.getElementById('todayWidgets');
   if(!container)return;
 
@@ -1846,7 +1695,7 @@ async function renderStreaks(){
 }
 
 async function renderWeightWidget(){
-  const show=document.getElementById('s-show-weight-widget')?.checked??true;
+  const show=savedSettings().showWeightWidget??true;
   const el=document.getElementById('widget-weight');
   if(!el)return;
   el.style.display=show?'flex':'none';
@@ -1936,6 +1785,30 @@ function renderHiddenRestoreBar(){
 }
 
 /* ── Quick-log recent meals ── */
+/* ── v3 Today bridge (Phase 3b): v3.js reads the day and logs through these,
+   so entries from the Log food panel get undo/redo and the normal autosave. ── */
+function v3TodayState(){
+  return {meals,histIdx,foodLib,
+    templates:getOrderedTplIds().filter(id=>mealTemplates[id]).map(id=>({id,name:mealTemplates[id].name,meals:mealTemplates[id].meals||[]}))};
+}
+function v3LogEntries(list,label){
+  if(!list||!list.length)return;
+  pushUndo(label||('Add "'+list[0].name+'"'));
+  list.forEach(e=>{const {date,...m}=e;meals.push({notes:'',...m});});
+  render();
+  queueAutoSave();
+}
+function v3ApplyTemplate(id){
+  const t=mealTemplates[id];if(!t||!(t.meals||[]).length)return;
+  v3LogEntries(t.meals.map(m=>({...m,cat:m.cat||m.category||'breakfast',time:m.time||nowTime()})),'Apply template "'+t.name+'"');
+  toast(t.name+' added','ok');
+}
+function v3AddToFoodLib(f){
+  if(!f||!f.name||foodLib.some(x=>(x.name||'').toLowerCase()===f.name.toLowerCase()))return;
+  foodLib.push(f);saveFoodLib();
+  const b=document.getElementById('dbBadge');if(b)b.textContent=foodLib.length;
+}
+
 function renderRecentMeals(){
   const widget=document.getElementById('recentMealsWidget');
   const list=document.getElementById('recentMealsList');
@@ -3010,7 +2883,7 @@ function logRecipePrompt(id){
   }
   const todayNav=document.getElementById('nav-today');
   if(todayNav)showPage('today',todayNav);
-  document.getElementById('mealModal').classList.add('open');
+  document.getElementById('mealOverlay').classList.add('open');
 }
 function saveFoodLib(){
   Store.set('nutrilog_foodlib', foodLib).catch(e=>{console.error('Food library save failed',e);toast('Save failed — check disk space','err');});
@@ -3365,34 +3238,13 @@ function exportData(){
   toast('Log exported','ok');
 }
 
-function toggleExportMenu(){
-  const m=document.getElementById('exportMenu');
-  m.style.display=m.style.display==='none'?'block':'none';
-  document.getElementById('moreMenu').style.display='none';
-}
 function toggleMoreMenu(){
   const m=document.getElementById('moreMenu');
-  m.style.display=m.style.display==='none'?'block':'none';
-  document.getElementById('exportMenu').style.display='none';
+  if(m)m.style.display=m.style.display==='none'?'block':'none';
 }
 document.addEventListener('click',function(e){
-  const ew=document.getElementById('exportDropWrapper');
-  if(ew&&!ew.contains(e.target))document.getElementById('exportMenu').style.display='none';
   const mw=document.getElementById('moreMenuWrapper');
   if(mw&&!mw.contains(e.target))document.getElementById('moreMenu').style.display='none';
-});
-
-function toggleBottomNavMore(e){
-  if(e)e.stopPropagation();
-  const m=document.getElementById('bnavMoreMenu');
-  m.classList.toggle('open');
-}
-document.addEventListener('click',function(e){
-  const menu=document.getElementById('bnavMoreMenu');
-  const btn=document.getElementById('bnavMoreBtn');
-  if(menu&&menu.classList.contains('open')&&!menu.contains(e.target)&&!(btn&&btn.contains(e.target))){
-    menu.classList.remove('open');
-  }
 });
 
 function exportExcel(range){
@@ -4438,484 +4290,31 @@ function renderMealTiming(activeDays){
 }
 
 /* ═══ SETTINGS ═══ */
+// v3 (Phase 3a): Settings is the shared v3 page (src/views/settings.js, mounted by
+// v3.js), which saves through supabase.js saveSettingsPatch. This only reads the
+// saved blob into the globals the rest of this script uses. A key that is saved
+// is used as is (null = no limit, e.g. v3's fibre max); the old defaults apply
+// only to keys that were never saved.
+let _piDirty=false, _mtDirty=false; // kept: takeBlobsFromCloud reads them (no form any more, so always false)
 async function loadSettings(){
   try{
     const s=await Store.get('nutrilog_settings');
-    if(s){
-      if(s.age)document.getElementById('s-age').value=s.age;
-      if(s.height)document.getElementById('s-height').value=s.height;
-      if(s.weight)document.getElementById('s-weight').value=s.weight;
-      if(s.gender)document.getElementById('s-gender').value=s.gender;
-      if(s.activity)document.getElementById('s-activity').value=s.activity;
-      if(s.goal!==undefined)document.getElementById('s-goal').value=s.goal;
-      if(s.bodyfat&&document.getElementById('s-bodyfat'))document.getElementById('s-bodyfat').value=s.bodyfat;
-      if(s.goalwt&&document.getElementById('s-goalwt'))document.getElementById('s-goalwt').value=s.goalwt;
-      // Auto-open goal setup panel if the user has goal data already saved
-      if((s.goalwt||s.planStartDate||s.bodyfat)&&!_goalSetupOpen)toggleGoalSetup();
-      if(s.planStartDate&&document.getElementById('s-planstart'))document.getElementById('s-planstart').value=s.planStartDate;
-      if(s.weeks&&document.getElementById('s-weeks'))document.getElementById('s-weeks').value=s.weeks;
-      if(s.lifetime&&document.getElementById('s-lifetime'))document.getElementById('s-lifetime').checked=s.lifetime;
-      if(s.protein)document.getElementById('s-protein').value=s.protein;
-      if(s.fat)document.getElementById('s-fat').value=s.fat;
-      if(s.carbs)document.getElementById('s-carbs').value=s.carbs;
-      if(s.fiber)document.getElementById('s-fiber').value=s.fiber;
-      if(document.getElementById('s-protein-min'))document.getElementById('s-protein-min').value=s.proteinMin??156;
-      if(document.getElementById('s-protein-max'))document.getElementById('s-protein-max').value=s.proteinMax??'';
-      if(document.getElementById('s-fat-min'))document.getElementById('s-fat-min').value=s.fatMin??45;
-      if(document.getElementById('s-fat-max'))document.getElementById('s-fat-max').value=s.fatMax??65;
-      if(document.getElementById('s-carbs-min'))document.getElementById('s-carbs-min').value=s.carbsMin??290;
-      if(document.getElementById('s-carbs-max'))document.getElementById('s-carbs-max').value=s.carbsMax??380;
-      if(document.getElementById('s-fiber-min'))document.getElementById('s-fiber-min').value=s.fiberMin??30;
-      if(document.getElementById('s-fiber-max'))document.getElementById('s-fiber-max').value=s.fiberMax??50;
-      TGT={protein:s.protein||156,fat:s.fat||56,carbs:s.carbs||343,fiber:s.fiber||40,kcal:s.kcalTarget||2500};
-      TGT_MIN={protein:s.proteinMin??156,fat:s.fatMin??45,carbs:s.carbsMin??290,fiber:s.fiberMin??30,kcal:s.kcalMin??null};
-      TGT_MAX={protein:s.proteinMax??null,fat:s.fatMax??65,carbs:s.carbsMax??380,fiber:s.fiberMax??50,kcal:s.kcalMax??null};
-      DQ={addedSugarCap:s.addedSugarCap>0?s.addedSugarCap:25,satFatPct:s.satFatPct>0?s.satFatPct:10};
-      refreshDqSettingsUi();
-      if(Array.isArray(s.deletedDates))_deletedDates=new Set(s.deletedDates);
-      const kcalMinEl=document.getElementById('s-kcal-min');
-      const kcalMaxEl=document.getElementById('s-kcal-max');
-      const kcalDispEl=document.getElementById('s-kcal-display');
-      if(kcalMinEl)kcalMinEl.value=s.kcalMin!=null?s.kcalMin:'';
-      if(kcalMaxEl)kcalMaxEl.value=s.kcalMax!=null?s.kcalMax:'';
-      if(kcalDispEl)kcalDispEl.value=s.kcalTarget?Math.round(s.kcalTarget):'';
-      if(s.macroCustomized){setMacroCustomized(true);}
-      if(s.checkinFreq&&document.getElementById('s-checkin-freq'))document.getElementById('s-checkin-freq').value=s.checkinFreq;
-      if(s.reminderEnabled!==undefined&&document.getElementById('s-reminder-enabled'))document.getElementById('s-reminder-enabled').checked=s.reminderEnabled;
-      if(s.reminderTime&&document.getElementById('s-reminder-time'))document.getElementById('s-reminder-time').value=s.reminderTime;
-      if(s.streakMacros){
-        ['protein','carbs','fat','fiber'].forEach(k=>{
-          const el=document.getElementById('s-streak-'+k);
-          if(el&&s.streakMacros[k]!==undefined)el.checked=s.streakMacros[k];
-        });
-      }
-      if(s.showWeightWidget!==undefined&&document.getElementById('s-show-weight-widget'))
-        document.getElementById('s-show-weight-widget').checked=s.showWeightWidget;
-      if(s.displayName!==undefined){
-        _displayName=s.displayName||'';
-        const dnEl=document.getElementById('s-display-name');
-        if(dnEl)dnEl.value=_displayName;
-      }
-      if(s.macroOrder&&Array.isArray(s.macroOrder)&&s.macroOrder.length===4)
-        macroOrder=s.macroOrder;
-      if(s.templateOrder&&Array.isArray(s.templateOrder))
-        tplOrder=s.templateOrder;
-      if(s.streakOrder&&Array.isArray(s.streakOrder))
-        streakOrder=s.streakOrder;
-      if(s.cholesterolManagement!==undefined){
-        const el=document.getElementById('s-cholesterol-mgmt');
-        if(el)el.checked=!!s.cholesterolManagement;
-        updateFatHint(!!s.cholesterolManagement);
-      }
-      // Apply theme + variant for this profile
-      if(s.theme){isDark=s.theme!=='light'&&s.theme!=='lumen';document.body.classList.toggle('light',!isDark);if(document.getElementById('themeBtn'))document.getElementById('themeBtn').textContent=isDark?'🌙':'☀️';}
-      if(s.variant!==undefined){
-        _uiVariant=s.variant||'default';
-        if(_uiVariant==='default')delete document.body.dataset.variant;
-        else document.body.dataset.variant=_uiVariant;
-        localStorage.setItem('nutrilog_variant',_uiVariant);
-        document.querySelectorAll('.variant-swatch').forEach(el=>{
-          el.classList.toggle('active',el.dataset.v===_uiVariant);
-        });
-      }
-      if(s.simpleMode!==undefined) applySimpleMode(!!s.simpleMode);
-    }
-    // Fields just loaded from storage — not unsaved changes
-    setTimeout(()=>{if(typeof clearDirty==='function')clearDirty();},0);
-  }catch{}
+    if(!s)return;
+    const v=(k,fb)=>(k in s&&s[k]!==undefined&&s[k]!=='')?s[k]:fb;
+    TGT={protein:v('protein',156),fat:v('fat',56),carbs:v('carbs',343),fiber:v('fiber',40),kcal:v('kcalTarget',2500)};
+    TGT_MIN={protein:v('proteinMin',156),fat:v('fatMin',45),carbs:v('carbsMin',290),fiber:v('fiberMin',30),kcal:v('kcalMin',null)};
+    TGT_MAX={protein:v('proteinMax',null),fat:v('fatMax',65),carbs:v('carbsMax',380),fiber:v('fiberMax',50),kcal:v('kcalMax',null)};
+    DQ={addedSugarCap:s.addedSugarCap>0?s.addedSugarCap:25,satFatPct:s.satFatPct>0?s.satFatPct:10};
+    if(Array.isArray(s.deletedDates))_deletedDates=new Set(s.deletedDates);
+    if(s.displayName!==undefined)_displayName=s.displayName||'';
+    if(Array.isArray(s.macroOrder)&&s.macroOrder.length===4)macroOrder=s.macroOrder;
+    if(Array.isArray(s.templateOrder))tplOrder=s.templateOrder;
+    if(Array.isArray(s.streakOrder))streakOrder=s.streakOrder;
+  }catch(e){console.warn('Settings load failed',e);}
 }
-let _piDirty=false, _mtDirty=false, _macroCustomized=false;
-function calcBMR(){
-  const age=+document.getElementById('s-age').value||28;
-  const h=+document.getElementById('s-height').value||191;
-  const w=+document.getElementById('s-weight').value||77;
-  const g=document.getElementById('s-gender').value;
-  // Harris-Benedict revised
-  return g==='M'?88.362+13.397*w+4.799*h-5.677*age:447.593+9.247*w+3.098*h-4.330*age;
-}
-function updateGoalFields(){
-  const goal=document.getElementById('s-goal')?.value||'recomp';
-  const isRecomp=goal==='recomp';
-  const isMaint=goal==='0';
-  // Show goal weight + timeline only for recomp (they drive the auto-deficit calc)
-  ['goalwtRow','s-weeks','s-planstart'].forEach(id=>{
-    const el=document.getElementById(id);
-    if(el){
-      const row=id==='goalwtRow'?el:el.closest('.srow');
-      if(row)row.style.display=(isRecomp)?'flex':'none';
-    }
-  });
-}
-function calcRecompDeficit(){
-  const lifetime=document.getElementById('s-lifetime')?.checked;
-  if(lifetime) return -100;
-  const goal=document.getElementById('s-goal')?.value||'recomp';
-  if(goal==='recomp'){
-    const w=+document.getElementById('s-weight').value||77;
-    const goalWtRaw=document.getElementById('s-goalwt')?.value;
-    // Empty goal weight = no weight goal → maintenance (0 deficit)
-    if(!goalWtRaw||goalWtRaw==='') return 0;
-    const goalWt=+goalWtRaw;
-    const weeks=Math.max(4,+document.getElementById('s-weeks')?.value||20);
-    const bf=+document.getElementById('s-bodyfat')?.value||16;
-    const lbm=w*(1-bf/100);
-    // Fat to lose = current - goal weight, assuming LBM is preserved (goal weight >= LBM clamps to 0)
-    const fatToLose=Math.max(0, w - Math.max(goalWt, lbm));
-    const kcalPerKgFat=7700;
-    const deficitPerDay=fatToLose>0 ? Math.round((fatToLose*kcalPerKgFat)/(weeks*7)) : 50;
-    return -Math.min(700, Math.max(50, deficitPerDay));
-  }
-  return +(goal)||0;
-}
-function updateCalc(){
-  const bmr=calcBMR();
-  const act=+document.getElementById('s-activity').value||1.55;
-  const tdee=bmr*act;
-  const w=+document.getElementById('s-weight').value||77;
-  const h=+document.getElementById('s-height').value||191;
-  const bf=+document.getElementById('s-bodyfat')?.value||16;
-  const goalWt=+document.getElementById('s-goalwt')?.value||w; // blank = no weight goal
-  const weeks=Math.max(4,+document.getElementById('s-weeks')?.value||20);
-  const lifetime=document.getElementById('s-lifetime')?.checked;
-  const goal=document.getElementById('s-goal')?.value||'recomp';
-  const lbm=w*(1-bf/100);
-  const curFat=w*(bf/100);
-  // Fat to lose = current - goal weight, assuming LBM is preserved
-  const fatToLose=Math.max(0, w - Math.max(goalWt, lbm));
-  const deficit=calcRecompDeficit();
-  const target=Math.round(tdee+deficit);
-  // Safe timeline: 300–500 kcal/day = 0.3–0.5 kg/wk fat loss
-  const minWeeks=Math.ceil(fatToLose/0.5);
-  const maxWeeks=Math.ceil(fatToLose/0.3);
-  const bmi=w/((h/100)**2);
-  const bmiCol=bmi<18.5?'var(--blue)':bmi<25?'var(--green)':bmi<30?'var(--yellow)':'var(--red)';
-  const _cv=(id,text,col)=>{const e=document.getElementById(id);if(!e)return;e.textContent=text;e.style.color=col||'';};
-  _cv('c-bmi',bmi.toFixed(1)+' kg/m²',bmiCol);
-  _cv('c-bmr',Math.round(bmr).toLocaleString()+' kcal','var(--text2)');
-  _cv('c-tdee',Math.round(tdee).toLocaleString()+' kcal','var(--text2)');
-  const targetCol=target<1400?'var(--red)':target>4000?'var(--blue)':'var(--accent)';
-  _cv('c-target',target.toLocaleString()+' kcal',targetCol);
-  _cv('c-lbm',lbm.toFixed(1)+' kg','var(--blue)');
-  const fatCol=fatToLose<2?'var(--green)':fatToLose<5?'var(--accent)':fatToLose<10?'var(--yellow)':fatToLose<20?'var(--orange)':'var(--red)';
-  _cv('c-fatloss',fatToLose.toFixed(1)+' kg to lose',fatCol);
-  const deficitAbs=Math.abs(deficit);
-  const deficitCol=deficitAbs<300?'var(--green)':deficitAbs<500?'var(--accent)':deficitAbs<750?'var(--yellow)':'var(--red)';
-  _cv('c-deficit',deficitAbs+' kcal/day '+(deficit<0?'deficit':'surplus'),deficitCol);
-  _cv('c-safeweeks',minWeeks+'–'+maxWeeks+' wk recommended','var(--green)');
-  const warn=document.getElementById('c-recomp-warn');
-  if(goal==='recomp'&&!lifetime){
-    const wksOk=weeks>=minWeeks&&weeks<=maxWeeks*1.5;
-    const tooAggressive=Math.abs(deficit)>600;
-    if(tooAggressive){
-      warn.style.display='block';warn.style.background='var(--red-dim)';warn.style.color='var(--red)';
-      warn.textContent='⚠️ Deficit >600 kcal/day risks muscle loss. Consider a longer timeline.';
-    } else if(weeks<minWeeks){
-      warn.style.display='block';warn.style.background='var(--yellow-dim)';warn.style.color='var(--yellow)';
-      warn.textContent='⚠️ Timeline may be too short. The required deficit ('+Math.abs(deficit)+' kcal/day) is aggressive. Consider '+minWeeks+' weeks minimum.';
-    } else {
-      warn.style.display='block';warn.style.background='var(--green-dim)';warn.style.color='var(--green)';
-      warn.textContent='✅ Timeline looks sustainable. ~'+Math.round(fatToLose/((Math.abs(deficit)*7)/7700)*10)/10+' kg fat over '+weeks+' weeks.';
-    }
-  } else { warn.style.display='none'; }
-  // Auto-recalculate macros when PI changes (only if not custom-edited)
-  if(!_macroCustomized){
-    const cholMgmt=document.getElementById('s-cholesterol-mgmt')?.checked;
-    const autoP=Math.round(lbm*2.4);
-    // Fat: 20% of calories when managing cholesterol, 30% standard
-    const autoF=Math.round(target*(cholMgmt?0.20:0.30)/9);
-    const remainKcal=target-autoP*4-autoF*9;
-    const autoC=Math.max(0,Math.round(remainKcal/4));
-    document.getElementById('s-protein').value=autoP;
-    document.getElementById('s-fat').value=autoF;
-    document.getElementById('s-carbs').value=autoC;
-    // Auto-set fat min/max based on mode
-    const fatMinEl=document.getElementById('s-fat-min');
-    const fatMaxEl=document.getElementById('s-fat-max');
-    if(fatMinEl)fatMinEl.value=cholMgmt?45:Math.round(target*0.20/9);
-    if(fatMaxEl)fatMaxEl.value=cholMgmt?65:Math.round(target*0.35/9);
-    markMTDirty();
-    updateMacroCalc();
-  }
-}
-/* ═══ DIRTY STATE TRACKING ═══ */
-function markPIDirty(){
-  if(_piDirty)return;
-  _piDirty=true;
-  document.getElementById('pi-dot').style.display='block';
-  document.getElementById('pi-label').style.display='block';
-}
-function markMTDirty(){
-  if(_mtDirty)return;
-  _mtDirty=true;
-  document.getElementById('mt-dot').style.display='block';
-  document.getElementById('mt-label').style.display='block';
-}
-function clearDirty(){
-  _piDirty=false;_mtDirty=false;
-  ['pi-dot','pi-label','mt-dot','mt-label'].forEach(id=>{document.getElementById(id).style.display='none';});
-}
-function updateFatHint(cholMgmt){
-  const hint=document.getElementById('fat-hint');
-  const infoBtn=document.getElementById('fat-info-btn');
-  if(hint)hint.textContent=cholMgmt
-    ?'Streak: Min ≤ fat ≤ Max  |  Cholesterol: fat mostly unsaturated, sat fat ≤ 6% kcal (AHA)'
-    :'Streak: Min ≤ fat ≤ Max  |  Standard: 25–35% of calories';
-  if(infoBtn)infoBtn.dataset.tip=cholMgmt
-    ?'Cholesterol management mode: AHA (2021) sets no total-fat cap — it limits SATURATED fat to 5–6% of calories when lowering LDL, with total fat 20–35% from mostly unsaturated sources. Your fat target is kept as set; it is not overridden when recalculating from weight.'
-    :'Standard mode: Fat set to 30% of calories. Auto-recalculates with weight changes. Range: 20–35% of calories.';
-}
-function onCholesterolToggle(){
-  const on=document.getElementById('s-cholesterol-mgmt')?.checked;
-  updateFatHint(on);
-  if(!_macroCustomized){
-    updateCalc();
-  } else {
-    // Update fat streak bounds even when macros are custom-set
-    const kcal=+(document.getElementById('s-kcal-display')?.value||0)||TGT.kcal||2546;
-    const fatMinEl=document.getElementById('s-fat-min');
-    const fatMaxEl=document.getElementById('s-fat-max');
-    if(fatMinEl)fatMinEl.value=on?45:Math.round(kcal*0.20/9);
-    if(fatMaxEl)fatMaxEl.value=on?65:Math.round(kcal*0.35/9);
-    markMTDirty();
-    updateMacroCalc();
-  }
-}
-function onMacroManualEdit(){
-  _macroCustomized=true;
-  document.getElementById('custom-macro-badge').style.display='flex';
-  markMTDirty();
-  updateMacroCalc();
-}
-/* Diet-quality limit inputs (Settings → Targets). Deliberately NOT onMacroManualEdit(): editing
-   a cap must not flag the macro targets as manually customised. */
-function refreshDqSettingsUi(fromEdit){
-  const a=document.getElementById('s-added-sugar-cap'),p=document.getElementById('s-satfat-pct');
-  if(!fromEdit){if(a)a.value=DQ.addedSugarCap;if(p)p.value=DQ.satFatPct;}
-  const pct=+(p?p.value:DQ.satFatPct)||DQ.satFatPct,kcal=TGT.kcal||0;
-  const g=document.getElementById('s-satfat-g');if(g)g.value=Math.round(pct/100*kcal/9);
-  const h=document.getElementById('dq-who-hint');
-  if(h)h.textContent=`WHO: free sugars under 10% of calories (≈ ${Math.round(kcal*0.10/4)} g at your target), ideally under 5% (≈ ${Math.round(kcal*0.05/4)} g). `
-    +`AHA: 36 g/day for men, 25 g/day for women. Saturated fat: about 10% of calories is the usual ceiling; AHA suggests 5–6% when lowering LDL cholesterol.`;
-}
-function onDqLimitEdit(){refreshDqSettingsUi(true);markMTDirty();}
-function setMacroCustomized(v){
-  _macroCustomized=v;
-  document.getElementById('custom-macro-badge').style.display=v?'flex':'none';
-}
-function resetToAutoMacro(){
-  setMacroCustomized(false);
-  updateCalc(); // will auto-fill macros since _macroCustomized is now false
-  markMTDirty();
-}
+// The saved settings blob, for the few places that used to read the old form.
+function savedSettings(){ return window.NutriCloud.get('nutrilog_settings')||{}; }
 
-// Returns rolling average of last 3 check-in weights (more stable than single weigh-in)
-async function getAvgWeight(){
-  const cks=await loadCheckins();
-  const withW=cks.filter(c=>c.weight&&c.weight>0).slice(-3);
-  if(!withW.length)return null;
-  const avg=withW.reduce((s,c)=>s+c.weight,0)/withW.length;
-  return Math.round(avg*10)/10;
-}
-
-// Recalculate protein/carbs/fiber targets from body weight using evidence-based formulas.
-// Fat is NOT recalculated — kept as the user set it (AHA limits saturated fat, 5–6% kcal, not total fat).
-async function recalcMacrosFromWeight(kg){
-  if(!kg||kg<30||kg>300){toast('Invalid weight for macro recalc','err');return;}
-  const kcal=+(document.getElementById('s-kcal-display')?.value||0)||TGT.kcal||2552;
-  const cholMgmt=document.getElementById('s-cholesterol-mgmt')?.checked;
-  // Protein: 2.0 g/kg target, 1.8 g/kg min (recomp consensus, Helms et al.)
-  const protein=Math.round(kg*2.0);
-  const proteinMin=Math.round(kg*1.8);
-  // Fat: keep current if cholesterol-managed; recalc at 30% if standard
-  let fat,fatMin,fatMax;
-  if(cholMgmt){
-    fat=+(document.getElementById('s-fat')?.value||0)||TGT.fat||57;
-    fatMin=+(document.getElementById('s-fat-min')?.value||0)||45;
-    fatMax=+(document.getElementById('s-fat-max')?.value||0)||65;
-  }else{
-    fat=Math.round(kcal*0.30/9);
-    fatMin=Math.round(kcal*0.20/9);
-    fatMax=Math.round(kcal*0.35/9);
-  }
-  // Carbs: remaining kcal after protein + fat
-  const carbKcal=Math.max(0,kcal-(protein*4)-(fat*9));
-  const carbs=Math.round(carbKcal/4);
-  const carbsMin=Math.round(carbs*0.88);
-  const carbsMax=Math.round(carbs*1.08);
-  // Fiber: 14g per 1000 kcal (IOM AI), min 80%, max 125%, hard cap at 60g
-  const fiber=Math.max(20,Math.min(60,Math.round(14*kcal/1000)));
-  const fiberMin=Math.round(fiber*0.80);
-  const fiberMax=Math.min(60,Math.round(fiber*1.25));
-  // Apply to settings form
-  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v;};
-  set('s-weight',kg);
-  set('s-protein',protein);set('s-protein-min',proteinMin);
-  const pmEl=document.getElementById('s-protein-max');if(pmEl)pmEl.value='';
-  set('s-fat',fat);set('s-fat-min',fatMin);set('s-fat-max',fatMax);
-  set('s-carbs',carbs);set('s-carbs-min',carbsMin);set('s-carbs-max',carbsMax);
-  set('s-fiber',fiber);set('s-fiber-min',fiberMin);set('s-fiber-max',fiberMax);
-  setMacroCustomized(true);
-  updateCalc();updateMacroCalc();saveSettings();
-  const fatNote=cholMgmt?'fat kept (cholesterol managed)':'fat '+fat+'g';
-  toast(`Macros recalculated for ${kg}kg — protein ${protein}g · carbs ${carbs}g · ${fatNote} ✓`,'ok');
-}
-
-async function recalcFromLatestWeight(){
-  const kg=await getAvgWeight();
-  if(!kg){toast('No check-in weight found — log your weight first','err');return;}
-  recalcMacrosFromWeight(kg);
-}
-
-// Auto-set calorie floor/ceiling ±200 kcal around the auto-calculated target
-function autoCalorieRange(){
-  const kcal=+document.getElementById('s-kcal-display')?.value||TGT.kcal||2500;
-  const floor=Math.round((kcal-200)/50)*50;
-  const ceil=Math.round((kcal+200)/50)*50;
-  document.getElementById('s-kcal-min').value=floor;
-  document.getElementById('s-kcal-max').value=ceil;
-  markMTDirty();
-  toast(`Calorie range set: ${floor}–${ceil} kcal`,'ok');
-}
-
-async function deduplicateHistory(showToast=true){
-  const hist=await Store._localGet('nutrilog_history')||{};
-  let totalRemoved=0;
-  const cleaned={};
-  Object.entries(hist).forEach(([date,entries])=>{
-    if(!Array.isArray(entries)){cleaned[date]=entries;return;}
-    const seen=new Set();
-    const deduped=entries.filter(m=>{
-      const key=`${m.name}|${m.cat||''}|${String(m.serving||'')}|${m.time||''}`;
-      if(seen.has(key)){totalRemoved++;return false;}
-      seen.add(key);
-      return true;
-    });
-    cleaned[date]=deduped;
-  });
-  // Also dedup current session meals
-  if(meals.length){
-    const seen=new Set();
-    meals=meals.filter(m=>{
-      const key=`${m.name}|${m.cat||''}|${String(m.serving||'')}|${m.time||''}`;
-      if(seen.has(key)){totalRemoved++;return false;}
-      seen.add(key);
-      return true;
-    });
-  }
-  if(totalRemoved>0){
-    await Store._localSet('nutrilog_history',cleaned);
-    Object.assign(histIdx,cleaned);
-    if(_supaUser&&_syncEnabled) sbSetHistory(cleaned).catch(e=>console.warn('dedup push failed',e));
-    await saveSession().catch(e=>console.warn('dedup session save failed',e));
-    queueAutoSave(); // persist cleaned meals[] to disk
-    if(showToast) toast(`Removed ${totalRemoved} duplicate meal${totalRemoved===1?'':'s'} from history`,'ok');
-    render();
-  } else {
-    if(showToast) toast('No duplicates found in history','ok');
-  }
-  return totalRemoved;
-}
-
-function updateMacroCalc(){
-  const p=+document.getElementById('s-protein').value||0;
-  const f=+document.getElementById('s-fat').value||0;
-  const c=+document.getElementById('s-carbs').value||0;
-  document.getElementById('c-pkcal').textContent=Math.round(p*4)+' kcal';
-  document.getElementById('c-fkcal').textContent=Math.round(f*9)+' kcal';
-  document.getElementById('c-ckcal').textContent=Math.round(c*4)+' kcal';
-  document.getElementById('c-mtotal').textContent=Math.round(p*4+f*9+c*4)+' kcal';
-  // Update breakdown accordion
-  try{
-    const w=+document.getElementById('s-weight').value||77;
-    const bf=+document.getElementById('s-bodyfat').value||16;
-    const goalWt=+document.getElementById('s-goalwt').value||w;
-    const weeks=Math.max(4,+document.getElementById('s-weeks').value||20);
-    const lbm=w*(1-bf/100);
-    const fatToLose=Math.max(0,w-Math.max(goalWt,lbm));
-    const deficit=calcRecompDeficit();
-    const tdee=calcBMR()*(+document.getElementById('s-activity').value||1.55);
-    const target=Math.round(tdee+deficit);
-    const autoP=Math.round(lbm*2.4);
-    const autoF=Math.round(target*0.20/9);
-    const autoC=Math.max(0,Math.round((target-autoP*4-autoF*9)/4));
-    const se=id=>document.getElementById(id);
-    se('mc-lbm').textContent=lbm.toFixed(1)+' kg';
-    se('mc-fatloss').textContent=fatToLose.toFixed(2)+' kg';
-    se('mc-deficit').textContent=Math.abs(deficit)+' kcal/day deficit';
-    se('mc-target').textContent=target.toLocaleString()+' kcal';
-    se('mc-prot').textContent=autoP+'g ('+Math.round(autoP*4)+' kcal)';
-    se('mc-fat').textContent=autoF+'g ('+Math.round(autoF*9)+' kcal)';
-    se('mc-carb').textContent=autoC+'g ('+Math.round(autoC*4)+' kcal)';
-  }catch(e){}
-}
-function saveSettings(){
-  const bmr=calcBMR();
-  const act=+document.getElementById('s-activity').value||1.55;
-  const goal=document.getElementById('s-goal').value||'recomp';
-  const deficit=calcRecompDeficit();
-  const kcalTarget=Math.round(bmr*act+deficit);
-  const s={
-    age:+document.getElementById('s-age').value,
-    height:+document.getElementById('s-height').value,
-    weight:+document.getElementById('s-weight').value,
-    gender:document.getElementById('s-gender').value,
-    bodyfat:+document.getElementById('s-bodyfat')?.value||16,
-    goalwt:+document.getElementById('s-goalwt')?.value||null, // blank stays blank (was saved as 74)
-    weeks:+document.getElementById('s-weeks')?.value||20,
-    planStartDate:document.getElementById('s-planstart')?.value||null,
-    activity:act, goal,
-    protein:+document.getElementById('s-protein').value||156,
-    fat:+document.getElementById('s-fat').value||56,
-    carbs:+document.getElementById('s-carbs').value||343,
-    fiber:+document.getElementById('s-fiber').value||40,
-    proteinMin:+document.getElementById('s-protein-min').value||156,
-    proteinMax:document.getElementById('s-protein-max').value===''?null:+document.getElementById('s-protein-max').value,
-    fatMin:+document.getElementById('s-fat-min').value||45,
-    fatMax:+document.getElementById('s-fat-max').value||65,
-    carbsMin:+document.getElementById('s-carbs-min').value||290,
-    carbsMax:+document.getElementById('s-carbs-max').value||380,
-    fiberMin:+document.getElementById('s-fiber-min').value||30,
-    fiberMax:+document.getElementById('s-fiber-max').value||50,
-    kcalTarget,
-    kcalMin:document.getElementById('s-kcal-min')?.value!==''?+document.getElementById('s-kcal-min').value:null,
-    kcalMax:document.getElementById('s-kcal-max')?.value!==''?+document.getElementById('s-kcal-max').value:null,
-    deletedDates:[..._deletedDates],
-    savedAt:new Date().toISOString(),
-    checkinFreq:+document.getElementById('s-checkin-freq')?.value||7,
-    reminderEnabled:document.getElementById('s-reminder-enabled')?.checked??false,
-    reminderTime:document.getElementById('s-reminder-time')?.value||'20:00',
-    streakMacros:{
-      protein:document.getElementById('s-streak-protein')?.checked??true,
-      carbs:document.getElementById('s-streak-carbs')?.checked??false,
-      fat:document.getElementById('s-streak-fat')?.checked??false,
-      fiber:document.getElementById('s-streak-fiber')?.checked??true,
-    },
-    showWeightWidget:document.getElementById('s-show-weight-widget')?.checked??true,
-    macroOrder,
-    templateOrder:tplOrder,
-    streakOrder,
-    displayName:_displayName,
-    theme:isDark?'dark':'light',
-    variant:_uiVariant||'default',
-    cholesterolManagement:document.getElementById('s-cholesterol-mgmt')?.checked??false,
-    addedSugarCap:+document.getElementById('s-added-sugar-cap')?.value>0?+document.getElementById('s-added-sugar-cap').value:25,
-    satFatPct:+document.getElementById('s-satfat-pct')?.value>0?+document.getElementById('s-satfat-pct').value:10,
-  };
-  TGT={protein:s.protein,fat:s.fat,carbs:s.carbs,fiber:s.fiber,kcal:kcalTarget};
-  TGT_MIN={protein:s.proteinMin,fat:s.fatMin,carbs:s.carbsMin,fiber:s.fiberMin,kcal:s.kcalMin??null};
-  TGT_MAX={protein:s.proteinMax,fat:s.fatMax,carbs:s.carbsMax,fiber:s.fiberMax,kcal:s.kcalMax??null};
-  DQ={addedSugarCap:s.addedSugarCap,satFatPct:s.satFatPct};
-  refreshDqSettingsUi();
-  const _kd=document.getElementById('s-kcal-display');if(_kd)_kd.value=Math.round(kcalTarget);
-  s.macroCustomized=_macroCustomized;
-  // Keep keys this form doesn't know (v3: preV3, goalType, goalDate, maintKcal,
-  // maintWeeks; also dayNotes): saving only `s` let the merge drop them.
-  Store.get('nutrilog_settings').then(prev=>Store.set('nutrilog_settings', {...(prev||{}), ...s})).catch(e=>{console.error('Settings save failed',e);toast('Save failed — check disk space','err');});
-  clearDirty();
-  buildRings();buildSidebarRows();render();
-  renderProjection();
-  toast('Settings saved & targets updated','ok');
-}
 
 /* ─── Macro order persistence ─── */
 async function saveMacroOrder(){
@@ -5000,9 +4399,7 @@ async function shouldShowCheckin(){
   if(lastDateStr===todayStr())return false;
   const lastMs=new Date(last.date).getTime();
   const daysSince=Math.floor((Date.now()-lastMs)/(1000*60*60*24));
-  // Read frequency from settings UI or saved settings
-  const freqEl=document.getElementById('s-checkin-freq');
-  const freq=freqEl?+freqEl.value:CHECKIN_INTERVAL_DAYS;
+  const freq=+savedSettings().checkinFreq||CHECKIN_INTERVAL_DAYS;
   return daysSince>=freq;
 }
 async function maybeShowCheckin(){
@@ -5030,7 +4427,8 @@ async function openCheckin(){
   if(prev){
     const prevDate=new Date(prev.date);
     const days=Math.floor((new Date()-prevDate)/(1000*60*60*24));
-    const weightChg=prev.weight?(+document.getElementById('s-weight').value-prev.weight).toFixed(1):null;
+    const _sw=+savedSettings().weight||0;
+    const weightChg=prev.weight&&_sw?(_sw-prev.weight).toFixed(1):null;
     let html=`<strong>Last check-in:</strong> ${days}d ago · ${prev.weight?prev.weight+'kg':'no weight logged'}`;
     if(weightChg&&prev.weight){
       const sign=weightChg>0?'+':'';
@@ -5066,21 +4464,10 @@ async function saveCheckin(){
   await Store.set(CHECKIN_KEY,cks);
   _achCheckins=cks;
   closeCheckin();
-  // If weight changed meaningfully, suggest updating settings
-  const settingsW=+document.getElementById('s-weight').value;
-  const diff=Math.abs(+w-settingsW);
-  if(diff>=0.5){
-    setTimeout(()=>{
-      showConf(
-        '⚖️ Update Weight & Recalculate Macros?',
-        `Your logged weight (${w}kg) differs from settings (${settingsW}kg) by ${diff.toFixed(1)}kg. Recalculate protein, carbs, and fiber targets automatically?`,
-        'Recalculate',
-        ()=>recalcMacrosFromWeight(+w)
-      );
-    },400);
-  } else {
-    toast('Check-in saved ✓','ok');
-  }
+  toast('Check-in saved ✓','ok');
+  // v3: a weight 0.5 kg+ away from the one the targets use is offered through the
+  // Settings review sheet (v3.js), never applied on its own.
+  window.v3AfterCheckin?.(+w);
   checkNewAchievements();
 }
 document.getElementById('checkinOverlay').addEventListener('click',function(e){if(e.target===this)closeCheckin();});
@@ -5157,6 +4544,7 @@ function getOrderedTplIds(){
 }
 
 function renderQuickTemplates(){
+  window.v3RenderToday?.(); // the Log food panel lists the templates too
   const w=document.getElementById('quickTplWidget');
   const list=document.getElementById('quickTplList');
   if(!w||!list)return;
@@ -5426,8 +4814,9 @@ async function applyTplToDate(dateStr,overrides={},skipHistUndo=false){
   }));
   if(dateStr===today){
     pushUndo('Apply template "'+t.name+'"');
-    meals.push(...newMeals);
+    meals.push(...newMeals.map(({date,...m})=>m));
     render();
+    queueAutoSave(); // was missing: a template applied to today wasn't saved until the next change
   } else {
     if(!skipHistUndo){
       // Single-date history undo
@@ -5470,58 +4859,8 @@ async function undoTplHistoryApply(){
 }
 
 /* ═══ THEME ═══ */
-function openFullRef(){
-  window.open('../references.html');
-}
-
-function toggleTheme(){
-  isDark=!isDark;
-  document.body.classList.toggle('light',!isDark);
-  document.getElementById('themeBtn').textContent=isDark?'🌙':'☀️';
-  const t=isDark?'dark':'light';
-  localStorage.setItem('nutrilog_theme',t);
-  Store.get('nutrilog_settings').then(s=>Store.set('nutrilog_settings',{...(s||{}),theme:t,savedAt:new Date().toISOString()})).catch(()=>{});
-}
-const VARIANT_NAMES={default:'Aura',onyx:'Onyx',linear:'Linear',amber:'Amber',rose:'Rose',nord:'Nord',forest:'Forest',teal:'Teal'};
-function toggleAppearPopup(e){
-  e.stopPropagation();
-  const popup=document.getElementById('appearPopup');
-  if(!popup)return;
-  if(popup.classList.contains('open')){popup.classList.remove('open');return;}
-  const btn=e.currentTarget;
-  const rect=btn.getBoundingClientRect();
-  const fromSidebar=e.currentTarget.dataset.trigger==='sidebar';
-  if(fromSidebar){
-    popup.style.left=(rect.right+8)+'px';
-    popup.style.top=Math.max(8,rect.bottom-280)+'px';
-  } else {
-    popup.style.top=(rect.bottom+8)+'px';
-    popup.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-456))+'px';
-  }
-  popup.classList.add('open');
-  popup.querySelectorAll('.variant-swatch').forEach(el=>el.classList.toggle('active',el.dataset.v===_uiVariant));
-  setTimeout(()=>document.addEventListener('click',_closeAppearOnOutside,{once:true}),10);
-}
-function _closeAppearOnOutside(e){
-  const p=document.getElementById('appearPopup');
-  if(p&&!p.contains(e.target))p.classList.remove('open');
-}
-
-let _uiVariant=localStorage.getItem('nutrilog_variant')||'default';
-function applyVariant(v){
-  _uiVariant=v||'default';
-  if(_uiVariant==='default')delete document.body.dataset.variant;
-  else document.body.dataset.variant=_uiVariant;
-  localStorage.setItem('nutrilog_variant',_uiVariant);
-  document.querySelectorAll('.variant-swatch').forEach(el=>{
-    el.classList.toggle('active',el.dataset.v===_uiVariant);
-  });
-  const name=VARIANT_NAMES[_uiVariant]||'Aura';
-  const sn=document.getElementById('sidebarAppearName');
-  if(sn)sn.textContent=name;
-  document.getElementById('appearPopup')?.classList.remove('open');
-  Store.get('nutrilog_settings').then(s=>Store.set('nutrilog_settings',{...(s||{}),variant:_uiVariant,savedAt:new Date().toISOString()})).catch(()=>{});
-}
+// v3: light only, one look (dark comes in Phase 5). The Electron menu still sends "theme".
+function toggleTheme(){}
 
 /* ═══ TOAST ═══ */
 let ttmr;
@@ -5856,40 +5195,6 @@ function renderNutritionInsights(){
   el.innerHTML=insights.map(ins=>`<div class="insight-card ${ins.type}"><div class="insight-icon">${ins.icon}</div><div class="insight-body"><div class="insight-title">${ins.title}</div><div class="insight-desc">${ins.desc}</div></div></div>`).join('');
 }
 
-/* ═══ WEIGHT TREND CHART ═══ */
-async function renderWeightTrendChart(){
-  const canvas=document.getElementById('weightTrendChart');
-  const emptyEl=document.getElementById('weightTrendEmpty');
-  if(!canvas)return;
-  const checkins=await loadCheckins();
-  const pts=checkins.filter(c=>c.weight&&c.date).sort((a,b)=>a.date.localeCompare(b.date));
-  if(pts.length<2){canvas.style.display='none';if(emptyEl)emptyEl.style.display='block';return;}
-  canvas.style.display='block';if(emptyEl)emptyEl.style.display='none';
-  if(window._weightTrendInst){window._weightTrendInst.destroy();window._weightTrendInst=null;}
-  const cssV=getComputedStyle(document.documentElement);
-  const accentColor=cssV.getPropertyValue('--accent').trim()||'#7c6af7';
-  const goalWt=parseFloat(document.getElementById('s-goalwt')?.value)||null;
-  const datasets=[{
-    label:'Weight (kg)',data:pts.map(p=>({x:p.date.slice(0,10),y:+p.weight})),
-    borderColor:accentColor,backgroundColor:accentColor+'22',
-    tension:.3,pointRadius:4,pointHoverRadius:6,fill:true,borderWidth:2
-  }];
-  if(goalWt){datasets.push({label:'Goal',data:pts.map(p=>({x:p.date.slice(0,10),y:goalWt})),borderColor:'#3ecf8e',borderDash:[6,4],pointRadius:0,borderWidth:1.5,fill:false});}
-  window._weightTrendInst=new Chart(canvas,{
-    type:'line',
-    data:{datasets},
-    options:{
-      responsive:true,maintainAspectRatio:true,
-      parsing:{xAxisKey:'x',yAxisKey:'y'},
-      scales:{
-        x:{type:'category',ticks:{color:cssV.getPropertyValue('--text3').trim(),font:{size:10}},grid:{color:cssV.getPropertyValue('--border').trim()}},
-        y:{ticks:{color:cssV.getPropertyValue('--text3').trim(),font:{size:10},callback:v=>v+' kg'},grid:{color:cssV.getPropertyValue('--border').trim()}}
-      },
-      plugins:{legend:{display:goalWt!=null,labels:{color:cssV.getPropertyValue('--text2').trim(),font:{size:11}}},tooltip:{callbacks:{label:ctx=>`${ctx.parsed.y} kg`}}}
-    }
-  });
-}
-
 /* ═══ KEYBOARD ═══ */
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeModal();closeConf();closeDbModal();closeImport();closeWeightLog();closeShortcuts();closeCopyDay();acHide();}
@@ -5947,248 +5252,6 @@ function pad(n){return String(n).padStart(2,'0');}
 function pad2(n){return String(n).padStart(2,'0');}
 function todayStr(){const n=new Date();return n.getFullYear()+'-'+pad2(n.getMonth()+1)+'-'+pad2(n.getDate());}
 function div(cls){const d=document.createElement('div');d.className=cls;return d;}
-
-/* ═══ PROJECTION ENGINE (Hybrid Model) ═══ */
-function hybridProjection(weeks){
-  const w0=+document.getElementById('s-weight').value||77;
-  const bf0=+document.getElementById('s-bodyfat')?.value||16;
-  const age=+document.getElementById('s-age').value||28;
-  const ht=+document.getElementById('s-height').value||191;
-  const gen=document.getElementById('s-gender').value||'M';
-  const act=+document.getElementById('s-activity').value||1.55;
-  const deficit=Math.abs(calcRecompDeficit());
-  const protein=+document.getElementById('s-protein').value||154;
-
-  let weight=w0, fat=w0*(bf0/100), lbm=w0*(1-bf0/100);
-  const pts=[];
-  pts.push({week:0,weight,fat,lbm});
-
-  for(let wk=1;wk<=weeks;wk++){
-    const bmr=gen==='M'?10*weight+6.25*ht-5*age+5:10*weight+6.25*ht-5*age-161;
-    const adapFactor=wk>4?0.95:1.0;
-    const tdee=bmr*adapFactor*act;
-    const realDeficit=Math.min(deficit, Math.max(50, tdee-1200));
-    const fatLossWk=(realDeficit*7)/7700;
-    const proteinAdequacy=Math.min(1,(protein/(lbm*1.6)));
-    const muscleGainWk=Math.max(0, 0.15*proteinAdequacy*(1-wk/60));
-    fat=Math.max(weight*0.04, fat-fatLossWk);
-    lbm=lbm+muscleGainWk;
-    weight=fat+lbm;
-    pts.push({week:wk,weight,fat,lbm});
-  }
-  return pts;
-}
-
-function toggleDaysPill(){
-  const det=document.getElementById('pj-days-detail');
-  const chev=document.getElementById('pj-days-chevron');
-  if(!det||!chev)return;
-  const open=det.style.display==='block';
-  det.style.display=open?'none':'block';
-  chev.textContent=open?'▾':'▴';
-  document.getElementById('pj-days-pill').style.borderColor=open?'var(--border)':'var(--accent)';
-}
-
-async function renderProjection(){
-  const wkEl=document.getElementById('s-weeks');
-  if(!wkEl)return;
-  const weeks=+wkEl.value||20;
-  const pts=hybridProjection(weeks);
-  const last=pts[pts.length-1];
-  const first=pts[0];
-  const deficit=Math.abs(calcRecompDeficit());
-  const fatLossPerWk=((first.fat-last.fat)/weeks);
-  const muscleGainPerWk=((last.lbm-first.lbm)/weeks);
-  const scalePerWk=((last.weight-first.weight)/weeks);
-  const totalFatLost=(first.fat-last.fat).toFixed(1);
-  const totalMusGain=(last.lbm-first.lbm).toFixed(1);
-  const finalBF=((last.fat/last.weight)*100).toFixed(1);
-  const goal=document.getElementById('s-goal')?.value||'recomp';
-  const isLifetime=document.getElementById('s-lifetime')?.checked;
-  const daysLeft=weeks*7;
-
-  // ── Phase label ──
-  let phaseIcon='⚡', phaseName='Body Recomposition', phaseColor='var(--accent)';
-  if(goal==='-500'||(!isLifetime&&deficit>200)){phaseIcon='🔥';phaseName='Fat Loss';phaseColor='var(--red)';}
-  else if(goal==='300'){phaseIcon='💪';phaseName='Lean Bulk';phaseColor='var(--blue)';}
-  else if(goal==='0'){phaseIcon='⚖️';phaseName='Maintenance';phaseColor='var(--green)';}
-  else if(isLifetime){phaseIcon='🌱';phaseName='Lifetime Recomp';phaseColor='var(--green)';}
-  const se=id=>document.getElementById(id);
-  if(se('pj-phase-icon'))se('pj-phase-icon').textContent=phaseIcon;
-  if(se('pj-phase-name')){se('pj-phase-name').textContent=phaseName;se('pj-phase-name').style.color=phaseColor;}
-  if(se('pj-phase-label'))se('pj-phase-label').style.color=phaseColor;
-  if(se('pj-phase-badge')){se('pj-phase-badge').textContent='Active';se('pj-phase-badge').style.background=phaseColor+'22';se('pj-phase-badge').style.color=phaseColor;}
-
-  // ── Progress bar — uses saved start date or first check-in date ──
-  const settingsRaw=await Store.get('nutrilog_settings').catch(()=>null);
-  const planStartDate=settingsRaw?.planStartDate||null;
-  let progressPct=0, daysDone=0;
-  if(planStartDate){
-    const start=new Date(planStartDate);
-    const msElapsed=new Date()-start;
-    daysDone=Math.max(0,Math.floor(msElapsed/(1000*60*60*24)));
-    progressPct=Math.min(100,(daysDone/daysLeft)*100);
-  }
-
-  // ── Days remaining pill (calculated after daysDone is known) ──
-  const daysRemaining=planStartDate?Math.max(0,daysLeft-daysDone):daysLeft;
-  if(se('pj-days-num'))se('pj-days-num').textContent=daysRemaining;
-  if(se('pj-days-label'))se('pj-days-label').textContent=planStartDate?'days left':'days total';
-  if(se('pj-detail-days'))se('pj-detail-days').textContent=daysRemaining;
-
-  if(se('pj-progress-bar'))se('pj-progress-bar').style.width=Math.max(0,progressPct)+'%';
-  if(se('pj-pct-label'))se('pj-pct-label').textContent=progressPct>0?'Day '+(daysDone+1)+' of '+daysLeft:'Day 1 of '+daysLeft+' (set start date in settings)';
-
-  // Start / End date labels
-  if(planStartDate){
-    const startD=new Date(planStartDate);
-    const endD=new Date(startD); endD.setDate(endD.getDate()+daysLeft);
-    const fmt=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
-    if(se('pj-start-label'))se('pj-start-label').textContent=fmt(startD);
-    if(se('pj-end-label'))se('pj-end-label').textContent=fmt(endD);
-  }
-
-  // Last-saved indicator
-  const savedSettings=await Store.get('nutrilog_settings').catch(()=>null);
-  const savedBadge=se('pj-saved-badge');
-  const savedText=se('pj-saved-text');
-  if(savedBadge&&savedSettings){
-    const savedAt=savedSettings.savedAt?new Date(savedSettings.savedAt):null;
-    if(savedAt){
-      const diffMin=Math.floor((Date.now()-savedAt.getTime())/60000);
-      let when=diffMin<1?'just now':diffMin<60?diffMin+'m ago':Math.floor(diffMin/60)+'h ago';
-      savedText.textContent='Settings last saved: '+savedAt.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' at '+savedAt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+' ('+when+')';
-    } else {
-      savedText.textContent='Settings saved';
-    }
-    savedBadge.style.display='flex';
-  }
-  if(se('pj-midpoint'))se('pj-midpoint').textContent='Week '+(Math.round(weeks/2));
-
-  // ── Arcs: fat loss arc (outer) + muscle gain arc (inner) ──
-  const fatArcCirc=339.3;
-  const muscleArcCirc=263.9;
-  const fatPct=Math.min(1, (first.fat-last.fat)/Math.max(first.fat,1));
-  const musclePct=Math.min(1, (last.lbm-first.lbm)/Math.max(first.lbm*0.05,0.01));
-  setTimeout(()=>{
-    const fatArc=document.getElementById('pj-arc-fat');
-    const muscleArc=document.getElementById('pj-arc-muscle');
-    if(fatArc) fatArc.style.strokeDashoffset=fatArcCirc*(1-fatPct);
-    if(muscleArc) muscleArc.style.strokeDashoffset=muscleArcCirc*(1-Math.min(musclePct,1));
-  },150);
-
-  // ── Mini stats ──
-  if(se('pj-fat-remaining'))se('pj-fat-remaining').textContent=totalFatLost+' kg';
-  if(se('pj-muscle-target'))se('pj-muscle-target').textContent='+'+totalMusGain+' kg';
-  if(se('pj-end-bf')){
-    se('pj-end-bf').textContent=finalBF+'%';
-    se('pj-end-bf').style.color=+finalBF<=12?'var(--green)':+finalBF<=16?'var(--accent)':'var(--text2)';
-  }
-
-  // ── Projected weight comparison ──
-  const wtCurrent=first.weight, wtProjected=last.weight;
-  const wtDelta=wtProjected-wtCurrent;
-  if(se('pj-wt-current'))se('pj-wt-current').textContent=wtCurrent.toFixed(1);
-  if(se('pj-wt-projected'))se('pj-wt-projected').textContent=wtProjected.toFixed(1);
-  if(se('pj-wt-delta')){
-    const sign=wtDelta>=0?'+':'';
-    se('pj-wt-delta').textContent=sign+wtDelta.toFixed(1)+' kg';
-    se('pj-wt-delta').style.color=wtDelta<0?'var(--green)':wtDelta>0?'var(--red)':'var(--text2)';
-  }
-  if(se('pj-wt-arrow'))se('pj-wt-arrow').textContent=wtDelta<0?'↘':'↗';
-
-  // ── Detail panel numbers ──
-  if(se('pj-deficit'))se('pj-deficit').textContent=deficit;
-  if(se('pj-fatloss'))se('pj-fatloss').textContent='−'+fatLossPerWk.toFixed(2);
-  if(se('pj-muscle'))se('pj-muscle').textContent='+'+muscleGainPerWk.toFixed(2);
-  if(se('pj-scale')){const sign=scalePerWk>=0?'+':'';se('pj-scale').textContent='Scale: '+(sign)+scalePerWk.toFixed(2)+' kg/wk avg';}
-
-  // ── Chart — with actual check-in weight data overlaid ──
-  const canvas=document.getElementById('projChart');
-  if(!canvas)return;
-  if(window._projChartInst){window._projChartInst.destroy();window._projChartInst=null;}
-  canvas.style.height='280px';
-
-  // Load check-in weights and map to week numbers relative to plan start
-  const checkins=await loadCheckins();
-  const weightPoints=[];
-  if(planStartDate&&checkins.length){
-    const startMs=new Date(planStartDate).getTime();
-    checkins.forEach(c=>{
-      const daysDiff=Math.floor((new Date(c.date)-startMs)/(1000*60*60*24));
-      const wkNum=Math.round(daysDiff/7);
-      if(wkNum>=0&&wkNum<=weeks&&c.weight)
-        weightPoints.push({x:wkNum,y:c.weight,date:c.date.slice(0,10),mood:c.mood,notes:c.notes});
-    });
-  }
-
-  // Build sparse dataset for check-in weights (null for weeks without data)
-  const weightData=pts.map((p,i)=>{
-    const wp=weightPoints.find(w=>w.x===i);
-    return wp?{x:i,y:wp.y,meta:wp}:null;
-  });
-
-  window._projChartInst=new Chart(canvas,{
-    type:'line',
-    data:{
-      labels:pts.map(p=>'Wk '+p.week),
-      datasets:[
-        {label:'Fat Mass',data:pts.map(p=>+p.fat.toFixed(2)),borderColor:'#f76a6a',backgroundColor:'rgba(247,106,106,.10)',tension:.4,pointRadius:2,borderWidth:2,fill:true},
-        {label:'Lean Mass',data:pts.map(p=>+p.lbm.toFixed(2)),borderColor:'#6ab4f7',backgroundColor:'rgba(106,180,247,.08)',tension:.4,pointRadius:2,borderWidth:2,fill:true},
-        {label:'Total Weight (projected)',data:pts.map(p=>+p.weight.toFixed(2)),borderColor:'#5a5a70',borderDash:[5,4],backgroundColor:'transparent',tension:.4,pointRadius:0,borderWidth:1.5},
-        {label:'Actual Weight (check-in)',data:weightData.map(d=>d?d.y:null),borderColor:'#3ecf8e',backgroundColor:'#3ecf8e',tension:.3,pointRadius:weightData.map(d=>d?7:0),pointHoverRadius:10,borderWidth:2,fill:false,spanGaps:false,
-          pointStyle:weightData.map(d=>d?'circle':'circle'),
-          segment:{borderDash:ctx=>ctx.p0.skip||ctx.p1.skip?[4,4]:[]}}
-      ]
-    },
-    options:{
-      responsive:true,maintainAspectRatio:false,
-      plugins:{
-        legend:{display:false},
-        tooltip:{
-          callbacks:{
-            title:ctx=>'Week '+ctx[0].dataIndex,
-            label:ctx=>{
-              if(ctx.dataset.label==='Actual Weight (check-in)'&&ctx.raw!==null){
-                const wp=weightPoints.find(w=>w.x===ctx.dataIndex);
-                const lines=[`⚖️ Actual: ${ctx.parsed.y.toFixed(1)} kg`];
-                if(wp){
-                  if(wp.date)lines.push(`📅 ${wp.date}`);
-                  if(wp.mood)lines.push(`😊 ${wp.mood.charAt(0).toUpperCase()+wp.mood.slice(1)}`);
-                  if(wp.notes)lines.push(`📝 ${wp.notes}`);
-                }
-                return lines;
-              }
-              return ctx.dataset.label+': '+ctx.parsed.y.toFixed(1)+' kg';
-            }
-          }
-        }
-      },
-      scales:{
-        x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#5a5a70',font:{size:10},maxTicksLimit:10}},
-        y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#5a5a70',font:{size:10},callback:v=>v.toFixed(0)+' kg'}}
-      }
-    }
-  });
-
-  // ── Insight (in collapsible) ──
-  let insight=`Over <strong>${weeks} weeks</strong>, the hybrid model projects:<br>`;
-  insight+=`• Fat lost: <strong style="color:var(--red)">${totalFatLost} kg</strong> — scale weight drops slowly because muscle grows simultaneously.<br>`;
-  insight+=`• Lean mass gained: <strong style="color:var(--blue)">${totalMusGain} kg</strong> — driven by ${document.getElementById('s-protein').value}g protein/day + training stimulus.<br>`;
-  insight+=`• Estimated body fat at end: <strong style="color:var(--accent)">${finalBF}%</strong>`;
-  if(+finalBF<=12)insight+=` 🎯 — six-pack territory!`;
-  else if(+finalBF<=15)insight+=` — visible definition; extend a few more weeks for full six-pack.`;
-  else insight+=` — continue plan or tighten deficit slightly.`;
-  insight+=`<br><br><span style="color:var(--text3);font-size:11px;">📌 Adaptive factor (0.95×) applies from week 5 · BMR recalculates each week with actual weight · The 3,500 kcal/lb rule overestimates fat loss by ~2× beyond 4 weeks.</span>`;
-  if(isLifetime)insight=`<strong>Lifetime recomposition mode</strong> — −100 kcal/day. Scale barely moves; fat slowly trades for muscle over months and years. Sustainable indefinitely.<br><br>`+insight;
-  const insEl=document.getElementById('pj-insight');if(insEl)insEl.innerHTML=insight;
-  renderWeightTrendChart();
-}
-
-__onReady(()=>{
-  const pEl=document.getElementById('s-protein');
-  if(pEl)pEl.addEventListener('input',()=>{pEl.dataset.userEdited='1';});
-});
 
 
 const _EGG_PHOTOS=[

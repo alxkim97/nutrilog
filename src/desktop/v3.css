@@ -1,0 +1,226 @@
+/* Desktop v3 look (Phase 3a, 2026-12-04). Loaded after styles.css (the legacy
+   desktop sheet, now without its own palettes) and after tokens.css, which gives
+   both the v3 colours and the old variable names mapped onto them.
+
+   1. shell: dark sidebar, big page title, lavender page, white cards
+   2. legacy pages restyled through their shared classes (Today, History, Foods
+      and the charts under Trends keep their markup until 3b–3d)
+   3. v3 pages: Settings (two columns) and the top of Trends. Their components
+      come from the phone stylesheet, scoped to .v3 by mount.js. */
+
+:root {
+  --fd: var(--font); --fb: var(--font); --fm: var(--font);
+  --rl: var(--r-lg); --tr: .15s ease;
+  --sidebar-w: 236px;
+}
+html, body { background: var(--page); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+body { font-variant-numeric: tabular-nums; grid-template-columns: var(--sidebar-w) 1fr; grid-template-rows: 84px 1fr; }
+
+/* ── 1. shell ── */
+#sidebar {
+  background: var(--ink) !important; color: #fff; border-right: none !important;
+  padding: 22px 14px 16px;
+}
+#sidebar .profile-toggle { display: none !important; }
+#sidebar .logo { border: none; padding: 0 12px 18px; cursor: default; user-select: none; }
+#sidebar .logo-name { font-family: var(--font); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: #fff; }
+#sidebar .sidenav { padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#sidebar .nav-item {
+  height: 44px; padding: 0 12px; border-radius: 12px; border: none; margin: 0;
+  font-size: 14.5px; font-weight: 600; color: #D9D6EA; background: transparent; box-shadow: none;
+}
+#sidebar .nav-item svg { width: 18px; height: 18px; opacity: .85; }
+#sidebar .nav-item:hover { background: var(--ink-2); color: #fff; }
+#sidebar .nav-item.active { background: var(--accent); color: #fff; box-shadow: none; }
+#sidebar .nav-item.active svg { opacity: 1; }
+#sidebar .nav-pill { background: var(--ink-2); border: none; color: #C9C5E0; font-family: var(--font); font-weight: 700; font-size: 11.5px; padding: 2px 8px; }
+#sidebar .nav-item.active .nav-pill { background: rgba(255, 255, 255, .22); color: #fff; }
+#sidebar .nav-ach-badge { margin-left: auto; }
+#sidebar .sidebar-footer { padding: 12px 0 0; border: none; display: flex; flex-direction: column; gap: 10px; }
+#sidebar .app-version { color: #8A85A3; font-size: 12px; padding: 0 12px; }
+
+/* Claude banner lives at the bottom of the sidebar (mockup): a dark card */
+#sidebar .ca-banner {
+  flex-direction: column; align-items: stretch; gap: 10px; margin: 0;
+  background: var(--ink-2); color: #fff; border: none; border-radius: 14px; padding: 12px; font-size: 12.5px; line-height: 1.4;
+}
+#sidebar .ca-banner .ca-dim { color: #C9C5E0; }
+#sidebar .ca-banner-actions { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#sidebar .ca-banner button { height: 34px; border-radius: 10px; font-weight: 700; }
+#sidebar .ca-banner .ca-banner-log { background: rgba(255, 255, 255, .12); color: #fff; }
+#sidebar .ca-banner .ca-banner-stop { background: var(--accent); color: #fff; }
+
+#topbar { background: var(--page) !important; border: none !important; box-shadow: none !important; padding: 0 32px; height: 84px; }
+#topbar .page-title { font-family: var(--font); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+#topbar .date-pill, #topbar .time-pill { font-family: var(--font); color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13px; }
+#main { background: var(--page); padding: 8px 32px 32px; }
+
+/* buttons */
+.btn { font-family: var(--font); border-radius: 12px; font-weight: 700; }
+.btn-accent { background: var(--accent) !important; color: #fff !important; border: none; }
+.btn-accent:hover { filter: brightness(1.06); }
+.btn-ghost { background: var(--card); border: 2px solid var(--line); color: var(--ink); }
+.btn-ghost:hover { background: var(--tint); border-color: var(--tint); color: var(--accent-ink); }
+.sync-badge, #savePill { background: var(--card); border: none; border-radius: 12px; }
+
+/* ── 2. legacy pages: one card look ── */
+.tcard, .analysis-card, .settings-section, .weekly-summary, .kcal-bar, .week-budget-panel,
+.cal-card, .hist-card, .hist-empty, .ring-card, .streak-widget, .db-table-wrap, .ms-box {
+  background: var(--card) !important; border: none !important; box-shadow: none !important; border-radius: var(--r-lg) !important;
+}
+.analysis-card-title, .settings-title { font-family: var(--font); font-weight: 800; letter-spacing: -0.01em; font-size: 16px; }
+.analysis-card-sub { font-family: var(--font); color: var(--muted); font-size: 12px; }
+.period-btn { font-family: var(--font); border-radius: 9px; height: 32px; padding: 0 12px; font-size: 12.5px; font-weight: 700; background: var(--card); border: none; color: var(--ink); }
+.period-btn.active { background: var(--ink); color: #fff; border: none; }
+.modal, .conf-box { background: var(--card); border: none; border-radius: var(--r-xl); box-shadow: var(--sh); }
+.overlay, .conf-overlay { background: rgba(22, 19, 46, .45); }
+input, select, textarea { font-family: var(--font); }
+
+/* ── 3a. Settings: shared v3 Settings left, this computer's items right ── */
+.desk-settings { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 22px; align-items: start; max-width: 1240px; }
+#v3Settings > .top-bar { display: none; } /* the page title is in the top bar */
+#v3Settings { min-width: 0; }
+#v3Settings .set-goal { margin-top: 0; }
+#v3Settings h2:first-of-type { margin-top: 22px; }
+.ds-side { display: flex; flex-direction: column; min-width: 0; }
+.ds-side > h2:first-child { margin-top: 0; }
+.ds-side .set-row { gap: 12px; }
+.ds-side .set-row:not(.line) { padding: 12px 0; }
+.ds-side .card.list { padding: 2px 16px; }
+.ds-side #update-version-label { color: var(--muted); font-weight: 600; }
+.ds-select { width: auto; min-height: 40px; padding: 8px 10px; border-radius: 12px; background: var(--page); border: 2px solid transparent; font-weight: 600; }
+.ds-password { display: flex; flex-direction: column; gap: 8px; }
+.ds-password input { background: var(--page); border-color: transparent; }
+.ds-password .set-row { padding: 4px 0 0; }
+.ds-progress { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 8px; }
+.ds-progress > div { height: 100%; background: var(--accent); transition: width .3s ease; }
+.chip-btn { cursor: pointer; white-space: nowrap; }
+.chip-btn.on { background: var(--accent); color: #fff; }
+.chip-btn.danger { background: #FDE4E5; color: var(--danger); }
+/* the unsaved-changes bar sticks to the bottom of the Settings column, not the window */
+#page-settings .save-bar { position: sticky; left: auto; right: auto; transform: none; width: auto; bottom: 18px; margin-top: 16px; }
+.v3 h2 { font-size: 19px; }
+
+/* ── 3b. Trends: v3 top + the old charts under "More charts" ── */
+.trends-top { display: flex; flex-direction: column; gap: 14px; }
+.trends-top:empty { display: none; }
+.trends-top .dark-block, .trends-top .card { margin: 0; }
+.trends-top .card + .card { margin-top: 0; }
+.tt-head { display: flex; justify-content: flex-end; }
+.tt-head .segmented { margin: 0; width: 360px; }
+.trends-top .dark-big { font-size: 52px; }
+.trends-top .maint-card .dark-note { font-size: 13px; max-width: 760px; }
+.tt-proj-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tt-proj-cell { background: var(--page); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tt-proj-cell span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tt-proj-cell b { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.tt-proj-cell small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tt-note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.45; }
+.tt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+.tt-chart { display: flex; flex-direction: column; }
+.tt-bars { position: relative; height: 200px; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px; align-items: end; }
+.tt-bars.wt { height: 150px; gap: 5px; }
+.tt-bar { border-radius: 6px 6px 2px 2px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: flex; justify-content: center; padding-top: 5px; min-width: 0; overflow: hidden; }
+.tt-bar.under { background: var(--under); color: var(--ink); }
+.tt-bar.over { background: var(--ink); }
+.tt-bar.empty { background: transparent; }
+.tt-bar.wt { background: #A8A3C2; }
+.tt-bar.last { background: var(--ink); }
+.tt-target { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ink); pointer-events: none; }
+.tt-axis { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 8px; }
+.tt-weight-now { display: flex; align-items: baseline; gap: 10px; margin: -4px 0 12px; }
+.tt-weight-now b { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.tt-chip { font-size: 12px; font-weight: 700; color: #2F6B43; background: #E3EEDF; border-radius: 8px; padding: 3px 8px; }
+.tt-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tt-tiles .stat-tile { border-radius: var(--r-lg); padding: 16px 18px; }
+.tt-tiles .stat-v { margin-top: 0; font-size: 24px; }
+.trends-charts-hdr { margin-top: 10px; }
+.trends-charts-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; margin-right: auto; }
+.trends-charts-hdr .period-btns { margin-left: 0 !important; }
+
+/* ── 3c. Today (Phase 3b): phone top + meal table + Log food panel on the right ── */
+.desk-today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 22px; align-items: start; max-width: 1480px; }
+.dt-main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.dt-main > div { margin-bottom: 0 !important; }
+.dt-top { display: flex; flex-direction: column; gap: 12px; }
+.dt-top:empty { display: none; }
+/* calorie block: number left, the 25 day cells right, tall (desktop mockup) */
+.dt-top .hero {
+  display: grid; grid-template-columns: minmax(360px, 1.1fr) minmax(0, 1.5fr); grid-template-areas: "top cells" "foot cells";
+  column-gap: 28px; row-gap: 8px; align-items: center; padding: 22px 24px; border-radius: 22px;
+}
+.dt-top .hero-top { grid-area: top; }
+.dt-top .hero-big { font-size: 64px; }
+.dt-top .hero-top { gap: 20px; }
+.dt-top .hero-side { font-size: 13.5px; padding-bottom: 8px; white-space: nowrap; }
+.dt-top .hero-cells { grid-area: cells; gap: 4px; }
+.dt-top .hero-cells i { height: 74px; border-radius: 6px; }
+.dt-top .hero-foot { grid-area: foot; font-size: 13px; }
+.dt-top .macro-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.dt-top .cap-grid { margin: 0; }
+
+/* meal table: the mockup's clean rows; select / undo / redo / sort / filter kept */
+.dt-log { padding: 4px 6px 8px; }
+.dt-log .tcard-toolbar { background: transparent; border: none; padding: 12px 12px 8px; gap: 8px; display: flex; align-items: center; flex-wrap: wrap; }
+.dt-log .tcard-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.dt-log .pill { background: var(--page); border: none; color: var(--muted); font-family: var(--font); font-weight: 700; font-size: 12px; border-radius: 8px; padding: 3px 8px; }
+.dt-log .btn { height: 34px !important; font-size: 12.5px !important; padding: 0 12px !important; border: none; background: var(--page); }
+.dt-log .btn:hover { background: var(--tint); }
+.dt-log .fsel { height: 34px; border-radius: 10px; border: none; background: var(--page); font-family: var(--font); font-weight: 600; font-size: 12.5px; color: var(--ink); padding: 0 10px; }
+.dt-log thead th { background: transparent !important; border-bottom: 1px solid var(--line); font-family: var(--font); text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 700; color: var(--muted); padding: 8px 12px; }
+.dt-log tbody tr { border-bottom: 1px solid var(--track); }
+.dt-log tbody tr:last-child { border-bottom: none; }
+.dt-log tbody tr:hover { background: var(--page); }
+.dt-log tbody tr.row-selected { background: var(--tint); }
+.dt-log td { padding: 11px 12px; font-family: var(--font); font-size: 14px; }
+.dt-log td.nr { font-family: var(--font); font-size: 13px; font-weight: 600; }
+.dt-log td.meal-kcal-cell { color: var(--ink); font-weight: 800; font-size: 14px; }
+.dt-log td.tc { font-family: var(--font); font-size: 13px; font-weight: 600; color: var(--muted); }
+.dt-log .food-name { font-weight: 700; font-size: 14px; color: var(--ink); }
+.dt-log .sub { font-family: var(--font); font-size: 12px; color: var(--muted); }
+.dt-log .macro-bar-mini { display: none; }
+.dt-log td.cat-strip, .dt-log th.cat-strip-head { display: none; } /* the category badge says it */
+.dt-log .badge { font-family: var(--font); font-weight: 700; font-size: 12px; border-radius: 8px; border: none; padding: 4px 8px; white-space: nowrap; }
+.dt-log .act-btn { border: none; background: var(--card); border-radius: 9px; width: 30px; height: 30px; }
+.dt-log .act-btn:hover { background: var(--tint); color: var(--accent-ink); }
+.dt-log .empty-row { padding: 26px 0; }
+.dt-log .bulk-bar { background: var(--tint); border: none; border-radius: 12px; margin: 0 8px 8px; }
+
+/* Log food panel: the phone Log screen in panel mode, white card, page-coloured rows */
+.dt-side {
+  position: sticky; top: 4px; background: var(--card); border-radius: 22px; padding: 18px 18px 16px;
+  max-height: calc(100vh - 120px); overflow-y: auto; scrollbar-width: thin;
+}
+.dt-side .log-head { margin-bottom: 12px; }
+.dt-side .log-head h1 { font-size: 24px; }
+.dt-side .time-pill { background: var(--page); }
+.dt-side .meal-tab { background: var(--page); }
+.dt-side .meal-tab.active { background: var(--ink); }
+.dt-side .segmented { background: var(--page); }
+.dt-side .food-row { background: var(--page); cursor: pointer; }
+.dt-side .food-row:hover { background: var(--tint); }
+.dt-side input { background: var(--page); }
+.dt-side .search-field.strong input { background: var(--card); }
+.dt-side h2 { font-size: 16px; margin: 16px 0 8px; }
+.dt-side .log-actions { position: sticky; bottom: -16px; margin: 14px -18px 0; padding: 12px 18px 16px; background: var(--card); z-index: 2; }
+.dt-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dt-tpl {
+  border: none; border-radius: 14px; padding: 10px 12px; text-align: left; cursor: pointer; font: inherit;
+  background: var(--tint); color: var(--accent-ink); display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.dt-tpl b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-tpl span { font-size: 12px; font-weight: 600; opacity: .85; }
+.dt-tpl.dark { background: var(--ink); color: #fff; }
+.dt-tpl:hover { filter: brightness(.97); }
+@media (max-width: 1100px) {
+  .desk-today { grid-template-columns: minmax(0, 1fr); }
+  .dt-side { position: static; max-height: none; }
+  .dt-top .macro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* sheets from the shared views (in the .v3 portal, see mount.js): a centred dialog on desktop, not a bottom sheet */
+.v3-portal { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 1300; }
+.v3-portal .sheet-overlay { align-items: center; padding: 24px; }
+.v3-portal .sheet-box { border-radius: var(--r-xl); max-width: 560px; padding: 24px; max-height: 86vh; }
+.v3-portal .confirm-box { max-width: 380px; }
+.v3-portal .toast { bottom: 28px; left: calc(50% + var(--sidebar-w) / 2); z-index: 1400; }

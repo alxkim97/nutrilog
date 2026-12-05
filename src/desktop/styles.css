@@ -1,50 +1,6 @@
 /* Desktop stylesheet — copied from legacy/styles.css (v2.12). The Google Fonts
    it used to load are bundled instead, so the app looks the same offline. */
-@font-face { font-family:'DM Serif Display'; src:url('../assets/fonts/dm-serif-display-400.woff2') format('woff2'); font-weight:400; font-display:swap; }
-@font-face { font-family:'DM Mono'; src:url('../assets/fonts/dm-mono-300.woff2') format('woff2'); font-weight:300; font-display:swap; }
-@font-face { font-family:'DM Mono'; src:url('../assets/fonts/dm-mono-400.woff2') format('woff2'); font-weight:400; font-display:swap; }
-@font-face { font-family:'DM Mono'; src:url('../assets/fonts/dm-mono-500.woff2') format('woff2'); font-weight:500; font-display:swap; }
-@font-face { font-family:'Outfit'; src:url('../assets/fonts/outfit-latin-wght.woff2') format('woff2'); font-weight:100 900; font-display:swap; }
-:root {
-  /* Dark — deep indigo/purple, ASO.dev inspired */
-  --bg:#0d0b1a; --bg2:#160f2e; --bg3:#1f1840; --bg4:#2a2052;
-  --border:#2e2550; --border2:#3e3468;
-  --text:#f0eeff; --text2:#9b90c8; --text3:#5c5483;
-  --accent:#8b82ff; --accent-dim:#2d2860; --accent-glow:rgba(139,130,255,.18);
-  --green:#4ade80; --green-dim:#14532d;
-  --red:#f87171; --red-dim:#450a0a;
-  --yellow:#fde047; --yellow-dim:#3a3000;
-  --blue:#60a5fa; --blue-dim:#1e3a5f;
-  --orange:#fb923c; --orange-dim:#431407;
-  --mp:#60a5fa; --mp-dim:rgba(96,165,250,.13);
-  --mf:#fde047; --mf-dim:rgba(253,224,71,.13);
-  --mc:#4ade80; --mc-dim:rgba(74,222,128,.13);
-  --mfi:#c084fc; --mfi-dim:rgba(192,132,252,.13);
-  --mk:#fb923c; --mk-dim:rgba(251,146,60,.13);
-  --c-warn:#fb923c; --c-redline:#f87171;
-  --fd:'DM Serif Display',serif;
-  --fb:'Outfit',sans-serif;
-  --fm:'DM Mono',monospace;
-  --r:12px; --rl:18px; --tr:.18s ease;
-  --sh:0 4px 32px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.04);
-}
-.light {
-  /* Light — high-contrast soft lavender */
-  --bg:#e6e3f8; --bg2:#f8f7ff; --bg3:#eeecff; --bg4:#ddd9f5;
-  --border:#b8b0e0; --border2:#9a90cc;
-  --text:#110e28; --text2:#35306a; --text3:#68609a;
-  --accent:#4f52e8; --accent-dim:#e5e4fc; --accent-glow:rgba(79,82,232,.14);
-  --green:#15803d; --green-dim:#dcfce7;
-  --red:#b91c1c; --red-dim:#fee2e2;
-  --yellow:#a16207; --yellow-dim:#fef9c3;
-  --blue:#1d4ed8; --blue-dim:#dbeafe;
-  --orange:#c2410c; --orange-dim:#ffedd5;
-  --mp:#1d4ed8; --mf:#a16207; --mc:#15803d; --mfi:#6d28d9; --mk:#c2410c;
-  --mp-dim:rgba(29,78,216,.12); --mf-dim:rgba(161,98,7,.12);
-  --mc-dim:rgba(21,128,61,.12); --mfi-dim:rgba(109,40,217,.12); --mk-dim:rgba(194,65,12,.12);
-  --sh:0 2px 16px rgba(79,82,232,.12),0 1px 4px rgba(0,0,0,.07);
-  --c-warn:#c2410c; --c-redline:#b91c1c;
-}
+
 /* ── FOOD TYPE BADGES ── */
 .db-type-badge { font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;padding:1px 5px;border-radius:20px;display:inline-flex;align-items:center;gap:2px;margin-left:5px;vertical-align:middle; }
 .db-type-badge.packaged { background:rgba(96,165,250,.18);color:var(--blue); }
@@ -61,199 +17,42 @@ select.db-type-sel { background:var(--bg3);border:1px solid var(--border);color:
 select.db-type-sel:focus { border-color:var(--accent); }
 /* ── UI VARIANTS ── */
 /* Dark variants */
-body[data-variant="onyx"]:not(.light) {
-  --bg:#0f0f0f; --bg2:#1c1c1e; --bg3:#2c2c2e; --bg4:#3a3a3c;
-  --border:#38383a; --border2:#48484a;
-  --text:#f5f5f7; --text2:#aeaeb2; --text3:#636366;
-  --accent:#0a84ff; --accent-dim:#1a3a5c; --accent-glow:rgba(10,132,255,.18);
-  --r:14px; --rl:22px; --sh:0 4px 20px rgba(0,0,0,.5);
-}
-body[data-variant="linear"]:not(.light) {
-  --bg:#0a0a0e; --bg2:#111118; --bg3:#18181f; --bg4:#21212a;
-  --border:#25253a; --border2:#32324c;
-  --text:#e8e8f8; --text2:#8888a8; --text3:#505070;
-  --accent:#5c6aff; --accent-dim:#1e2260; --accent-glow:rgba(92,106,255,.18);
-  --r:8px; --rl:12px; --sh:0 4px 28px rgba(0,0,0,.55);
-}
-body[data-variant="amber"]:not(.light) {
-  --bg:#08070a; --bg2:#100e14; --bg3:#18151d; --bg4:#221e28;
-  --border:#2a2530; --border2:#363040;
-  --text:#f0eeee; --text2:#888080; --text3:#484040;
-  --accent:#f0a030; --accent-dim:#3a2800; --accent-glow:rgba(240,160,48,.15);
-  --r:6px; --rl:10px; --sh:0 4px 20px rgba(0,0,0,.65);
-}
+
 /* Light variants */
-body[data-variant="onyx"].light {
-  --bg:#f5f5f7; --bg2:#ffffff; --bg3:#f0f0f2; --bg4:#e8e8ea;
-  --border:#d8d8dc; --border2:#c0c0c8;
-  --text:#1d1d1f; --text2:#515154; --text3:#8e8e93;
-  --accent:#0071e3; --accent-dim:#e0f0ff; --accent-glow:rgba(0,113,227,.1);
-  --r:14px; --rl:22px;
-}
-body[data-variant="linear"].light {
-  --bg:#f5f7ff; --bg2:#ffffff; --bg3:#eef0fc; --bg4:#e4e8f8;
-  --border:#d4d8f4; --border2:#c0c8ee;
-  --text:#0d0f28; --text2:#404470; --text3:#8088b8;
-  --accent:#4c5bff; --accent-dim:#eaebff; --accent-glow:rgba(76,91,255,.1);
-  --r:8px; --rl:12px;
-}
-body[data-variant="amber"].light {
-  --bg:#fdf8ee; --bg2:#fffdf5; --bg3:#f8f0da; --bg4:#f0e4c0;
-  --border:#e8d8a8; --border2:#d8c080;
-  --text:#2a1e06; --text2:#6b4e18; --text3:#a07830;
-  --accent:#c17800; --accent-dim:#fef3c7; --accent-glow:rgba(193,120,0,.12);
-  --r:6px; --rl:10px;
-}
+
 /* Rose variant */
-body[data-variant="rose"]:not(.light) {
-  --bg:#140a0f; --bg2:#1e1018; --bg3:#2c1524; --bg4:#3a1a30;
-  --border:#4a2040; --border2:#5e2a50;
-  --text:#fae8f0; --text2:#c48fa8; --text3:#7a4d62;
-  --accent:#e879a8; --accent-dim:#6b1040; --accent-glow:rgba(232,121,168,.18);
-  --r:14px; --rl:22px; --sh:0 4px 24px rgba(0,0,0,.55);
-}
-body[data-variant="rose"].light {
-  --bg:#fce8f4; --bg2:#fff5fb; --bg3:#f8d8ee; --bg4:#f0c8e4;
-  --border:#d8a0c4; --border2:#c080a8;
-  --text:#280a18; --text2:#6a2048; --text3:#a06080;
-  --accent:#c01870; --accent-dim:#ffe4f4; --accent-glow:rgba(192,24,112,.12);
-  --r:14px; --rl:22px;
-}
+
 /* Nord variant */
-body[data-variant="nord"]:not(.light) {
-  --bg:#232731; --bg2:#2e3440; --bg3:#3b4252; --bg4:#434c5e;
-  --border:#4c566a; --border2:#5e6e8a;
-  --text:#eceff4; --text2:#d8dee9; --text3:#81a1c1;
-  --accent:#88c0d0; --accent-dim:#2c4a5a; --accent-glow:rgba(136,192,208,.18);
-  --r:10px; --rl:16px; --sh:0 4px 20px rgba(0,0,0,.4);
-}
-body[data-variant="nord"].light {
-  --bg:#d8e4ef; --bg2:#ecf2f8; --bg3:#e4eef8; --bg4:#d0dcec;
-  --border:#b0c4d8; --border2:#90a8c0;
-  --text:#1c2a3a; --text2:#344866; --text3:#607090;
-  --accent:#4a8cb4; --accent-dim:#d8eaf8; --accent-glow:rgba(74,140,180,.12);
-  --r:10px; --rl:16px;
-}
+
 /* Forest variant */
-body[data-variant="forest"]:not(.light) {
-  --bg:#071209; --bg2:#0e1e0f; --bg3:#152a18; --bg4:#1c3820;
-  --border:#244830; --border2:#306040;
-  --text:#e4f5e6; --text2:#88ba90; --text3:#447050;
-  --accent:#4ade80; --accent-dim:#144d28; --accent-glow:rgba(74,222,128,.18);
-  --r:12px; --rl:18px; --sh:0 4px 24px rgba(0,0,0,.55);
-}
-body[data-variant="forest"].light {
-  --bg:#d4eeda; --bg2:#f0faf2; --bg3:#e0f4e4; --bg4:#c8e8d0;
-  --border:#a0d4ac; --border2:#80b890;
-  --text:#0c200f; --text2:#204829; --text3:#507858;
-  --accent:#16a34a; --accent-dim:#dcfce7; --accent-glow:rgba(22,163,74,.12);
-  --r:12px; --rl:18px;
-}
+
 /* Teal variant */
-body[data-variant="teal"]:not(.light) {
-  --bg:#060f10; --bg2:#0d1e20; --bg3:#142d30; --bg4:#1c3c40;
-  --border:#224c52; --border2:#2e6068;
-  --text:#e2f4f5; --text2:#7ec0c8; --text3:#407880;
-  --accent:#2dd4bf; --accent-dim:#0c4848; --accent-glow:rgba(45,212,191,.18);
-  --r:10px; --rl:16px; --sh:0 4px 24px rgba(0,0,0,.55);
-}
-body[data-variant="teal"].light {
-  --bg:#cceef0; --bg2:#f0fafa; --bg3:#daf4f5; --bg4:#c4ecee;
-  --border:#98d4d8; --border2:#78c0c6;
-  --text:#062028; --text2:#1a4850; --text3:#407080;
-  --accent:#0d9488; --accent-dim:#ccfbf1; --accent-glow:rgba(13,148,136,.12);
-  --r:10px; --rl:16px;
-}
+
 /* Variant swatch cards in Settings */
-.variant-swatch {
-  background:none; border:2px solid var(--border); border-radius:10px;
-  padding:10px; cursor:pointer; transition:all .18s ease;
-  display:flex; flex-direction:column; align-items:center; gap:6px;
-  color:var(--text2); font-family:var(--fb);
-}
-.variant-swatch:hover { border-color:var(--border2); color:var(--text); }
-.variant-swatch.active { border-color:var(--accent); color:var(--accent); }
+
 /* ── Appearance popup (top bar & sidebar quick access) ── */
-#appearPopup { display:none;position:fixed;z-index:400;background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:16px;box-shadow:0 8px 40px rgba(0,0,0,.45);width:440px; }
-#appearPopup.open { display:block; }
-#appearPopup h6 { font-size:11px;color:var(--text3);font-family:var(--fm);text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px; }
-.appear-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+
 /* ── Sidebar appearance button ── */
-.sidebar-appear-btn { display:flex;align-items:center;justify-content:space-between;margin:0 10px 4px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);cursor:pointer;color:var(--text3);background:transparent;transition:.15s;user-select:none;flex-shrink:0; }
-.sidebar-appear-btn:hover { border-color:var(--border2);color:var(--text2); }
-.sidebar-appear-name { font-size:11px;font-weight:700;font-family:var(--fm);padding:2px 7px;border-radius:10px;background:var(--bg4);color:var(--text3);transition:.15s; }
 
 /* ══ REDESIGN OVERRIDES ══════════════════════════════════════════════ */
 
 /* Dark mode: sidebar gradient (deep purple, ASO.dev feel) */
-body:not(.light) #sidebar {
-  background: linear-gradient(175deg, #1c1245 0%, #0d0b1a 100%);
-  border-right-color: #2a2050;
-}
-body[data-variant="onyx"]:not(.light) #sidebar { background:#1c1c1e; border-right-color:#38383a; }
-body[data-variant="linear"]:not(.light) #sidebar { background:#111118; border-right-color:#25253a; }
-body[data-variant="amber"]:not(.light) #sidebar { background:#100e14; border-right-color:#2a2530; }
 
 /* Dark mode: nav items on purple sidebar */
-body:not(.light) .nav-item:hover { background:rgba(255,255,255,.06); color:var(--text); }
-body:not(.light) .nav-item.active {
-  background:rgba(139,130,255,.2);
-  border-color:rgba(139,130,255,.35);
-  color:var(--accent);
-}
-body[data-variant="onyx"]:not(.light) .nav-item.active { background:rgba(10,132,255,.15); border-color:rgba(10,132,255,.3); }
-body[data-variant="linear"]:not(.light) .nav-item.active { background:rgba(92,106,255,.15); border-color:rgba(92,106,255,.3); }
-body[data-variant="amber"]:not(.light) .nav-item.active { background:rgba(240,160,48,.15); border-color:rgba(240,160,48,.3); }
 
 /* Logo icon gradient */
 .logo-icon { background:linear-gradient(135deg, var(--accent) 0%, #c084fc 100%); }
-body[data-variant="amber"]:not(.light) .logo-icon { background:linear-gradient(135deg,#f0a030,#f87171); }
-body[data-variant="rose"]:not(.light) #sidebar { background:linear-gradient(175deg,#3a1428 0%,#140a0f 100%); border-right-color:#4a2040; }
-body[data-variant="nord"]:not(.light) #sidebar { background:#2e3440; border-right-color:#4c566a; }
-body[data-variant="forest"]:not(.light) #sidebar { background:linear-gradient(175deg,#1c3820 0%,#071209 100%); border-right-color:#244830; }
-body[data-variant="teal"]:not(.light) #sidebar { background:linear-gradient(175deg,#142d30 0%,#060f10 100%); border-right-color:#224c52; }
-body[data-variant="rose"]:not(.light) .nav-item.active { background:rgba(232,121,168,.15); border-color:rgba(232,121,168,.3); color:var(--accent); }
-body[data-variant="nord"]:not(.light) .nav-item.active { background:rgba(136,192,208,.15); border-color:rgba(136,192,208,.3); color:var(--accent); }
-body[data-variant="forest"]:not(.light) .nav-item.active { background:rgba(74,222,128,.15); border-color:rgba(74,222,128,.3); color:var(--accent); }
-body[data-variant="teal"]:not(.light) .nav-item.active { background:rgba(45,212,191,.15); border-color:rgba(45,212,191,.3); color:var(--accent); }
-body[data-variant="rose"]:not(.light) .btn-accent { background:linear-gradient(135deg,#e879a8,#f472b6); }
-body[data-variant="nord"]:not(.light) .btn-accent { background:#5e81ac; }
-body[data-variant="forest"]:not(.light) .btn-accent { background:linear-gradient(135deg,#4ade80,#22d3ee); }
-body[data-variant="teal"]:not(.light) .btn-accent { background:#2dd4bf; }
 
 /* Light mode: card shadows for depth */
-.light .tcard,
-.light .analysis-card,
-.light .settings-section,
-.light .weekly-summary,
-.light .kcal-bar,
-.light .week-budget-panel,
-.light .cal-card,
-.light .hist-card,
-.light .hist-empty,
-.light .auth-card,
-.light .ms-box { box-shadow:var(--sh); }
-.light .ring-card {
-  box-shadow:0 4px 16px rgba(99,102,241,.1),0 1px 3px rgba(0,0,0,.04);
-}
 
 /* Light mode: pastel ring card backgrounds */
-.light .ring-card.p { background:#eff6ff; border-color:#bfdbfe; }
-.light .ring-card.f { background:#fffbeb; border-color:#fde68a; }
-.light .ring-card.c { background:#f0fdf4; border-color:#bbf7d0; }
-.light .ring-card.fi { background:#faf5ff; border-color:#e9d5ff; }
 
 /* Light mode: topbar elevated */
-.light #topbar { box-shadow:0 1px 0 var(--border),0 2px 8px rgba(99,102,241,.05); }
 
 /* Light mode: table header subtle color */
-.light thead th { background:var(--bg3); color:var(--text3); }
 
 /* Btn-accent gradient */
 .btn-accent { background:linear-gradient(135deg, var(--accent) 0%, #a78bfa 100%); }
-body[data-variant="onyx"]:not(.light) .btn-accent { background:#0a84ff; }
-body[data-variant="amber"]:not(.light) .btn-accent { background:linear-gradient(135deg,#f0a030,#f87171); }
-.light .btn-accent { background:linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); }
 
 /* Typography upgrades */
 .page-title { font-size:19px; font-weight:700; letter-spacing:-.3px; }
@@ -263,7 +62,6 @@ body[data-variant="amber"]:not(.light) .btn-accent { background:linear-gradient(
 .settings-title { font-size:16px; font-weight:700; }
 
 /* Light mode: sync badge more visible */
-.light .sync-badge { background:var(--bg3); }
 
 /* ── BOLD RINGS ── */
 .ring-wrap { width:160px; height:160px; }
@@ -286,7 +84,7 @@ body[data-variant="amber"]:not(.light) .btn-accent { background:linear-gradient(
 @keyframes rl-pulse { 0%,100%{filter:drop-shadow(0 0 6px var(--c-redline));}50%{filter:drop-shadow(0 0 18px var(--c-redline));} }
 
 /* ── Sidebar: left-bar active indicator + spacing ── */
-.nav-item.active { box-shadow:inset 3px 0 0 var(--accent); }
+
 .nav-section { padding:0 12px 5px; margin-top:16px; }
 .sidenav { padding:14px 10px; }
 .sidebar-footer { padding:12px; }
@@ -299,7 +97,6 @@ body[data-variant="amber"]:not(.light) .btn-accent { background:linear-gradient(
 /* ── Topbar polish ── */
 #topbar { padding:0 28px; }
 .page-title { font-size:20px; font-weight:700; letter-spacing:-.4px; }
-.light #topbar { border-bottom:none; }
 
 /* ── Kcal number prominence ── */
 .kcal-cur { font-size:40px; letter-spacing:-2px; }
@@ -405,18 +202,11 @@ input, select, textarea { font-family:var(--fb); }
 }
 .nav-item svg { flex-shrink:0; opacity:.65; width:16px; height:16px; }
 .nav-item:hover { background:var(--bg3); color:var(--text); }
-.nav-item.active {
-  background:var(--accent-glow); color:var(--accent); border-color:var(--accent-dim);
-  font-weight:600;
-}
-.nav-item.active svg { opacity:1; }
+
 .nav-pill {
   margin-left:auto; font-family:var(--fm); font-size:11px;
   background:var(--bg4); border:1px solid var(--border);
   border-radius:10px; padding:1px 6px; color:var(--text3);
-}
-.nav-item.active .nav-pill {
-  background:var(--accent-dim); border-color:var(--accent-dim); color:var(--accent);
 }
 
 /* ── BOTTOM TAB BAR (mobile browser only, see @media(max-width:780px)) ── */
@@ -747,8 +537,7 @@ tbody tr:hover .row-acts { opacity:1; }
   border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-glow);
 }
 .ff input[type=number], .ff input[type=time] { font-family:var(--fm); }
-body:not(.light) input[type=time]::-webkit-calendar-picker-indicator,
-body:not(.light) input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.7;cursor:pointer;}
+
 .ff textarea { resize:vertical; min-height:54px; }
 .frow { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
 .frow .ff { margin-bottom:0; }
@@ -1407,7 +1196,6 @@ body:not(.light) input[type=date]::-webkit-calendar-picker-indicator{filter:inve
 /* ══ EXPERIMENT: bold header + filled sidebar selection (branch ui/header-sidebar) ══
    Pulled from design-skills variant E (nutrilog-p-bold), title/sidebar pieces only —
    colors, the wordmark, the icon, and every other font are untouched. */
-@font-face { font-family:'Inter'; src:url('../assets/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight:100 900; }
 
 #topbar { border-bottom:none !important; }
 .topbar-left { align-items:flex-end; } /* date/time were centered against a title 3x their height — sit them on its baseline instead */
@@ -1418,21 +1206,14 @@ body:not(.light) input[type=date]::-webkit-calendar-picker-indicator{filter:inve
 .logo-sub { display:none; }
 .nav-section { text-transform:none; letter-spacing:0; font-weight:600; }
 
-.nav-item.active {
-  background:var(--accent) !important; color:#0d0b1a !important;
-  border-color:transparent !important; box-shadow:none !important;
-}
-.light .nav-item.active { color:#fff !important; }
 /* .nav-pill badge would otherwise render accent-on-accent (invisible) inside the new solid fill */
-.nav-item.active .nav-pill { background:rgba(13,11,26,.14) !important; border-color:transparent !important; color:#0d0b1a !important; }
-.light .nav-item.active .nav-pill { background:rgba(255,255,255,.22) !important; color:#fff !important; }
 
 /* ══ EXPERIMENT: legibility fixes, pulled from design-skills variant B (promax) ══
    Palette untouched — contrast, focus, motion and touch-target fixes only.
    The sub-11px font sizes themselves were bumped in place earlier in this file. */
-:root { --text3:#8a80b8; }   /* was #5c5483: 2.4-2.8:1 -> 4.6-5.1:1 on dark backgrounds */
-.light { --text3:#5f5890; }  /* was #68609a: 4.48:1 -> 5.1:1 on light backgrounds */
-body:not(.light) .btn-accent { color:#0d0b1a !important; } /* white on #8b82ff was 3.1:1 -> 6.2:1 */
+   /* was #5c5483: 2.4-2.8:1 -> 4.6-5.1:1 on dark backgrounds */
+  /* was #68609a: 4.48:1 -> 5.1:1 on light backgrounds */
+ /* white on #8b82ff was 3.1:1 -> 6.2:1 */
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 button:focus-visible, .nav-item:focus-visible, .bnav-item:focus-visible { box-shadow:0 0 0 4px var(--accent-glow); }
 @media (prefers-reduced-motion:reduce) {
@@ -1444,7 +1225,6 @@ button:focus-visible, .nav-item:focus-visible, .bnav-item:focus-visible { box-sh
    box — that box (kcal-label/kcal-cur/kcal-tgt/kcal-rem-*) already runs on
    --fm (DM Mono), a separate variable this doesn't touch, so it needs no
    explicit exclusion. The wordmark (--fd, DM Serif Display) is untouched too. ══ */
-:root { --fb:-apple-system,BlinkMacSystemFont,'Inter',sans-serif; }
 
 /* ══ EXPERIMENT: thicker progress bars, duplicate page headers removed ══
    (branch ui/header-sidebar). History/Analysis/Food Database/Settings no

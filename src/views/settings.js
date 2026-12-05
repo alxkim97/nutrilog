@@ -23,7 +23,7 @@ const TARGET_FIELDS = [
   ['fiber', 'Fibre', [['fiber', 'target'], ['fiberMin', 'floor']], 'g'],
 ]
 const LABELS = {
-  goalType: 'Goal', goal: 'Goal (old desktop value)', goalwt: 'Goal weight', goalDate: 'By date',
+  weight: 'Body weight', goalType: 'Goal', goal: 'Goal (old desktop value)', goalwt: 'Goal weight', goalDate: 'By date',
   maintKcal: 'Maintenance', maintWeeks: 'Maintenance learned over', macroCustomized: 'Adjust numbers myself',
   cholesterolManagement: 'Cholesterol care', reminderEnabled: 'Log reminder (desktop)',
   kcalTarget: 'Calories', kcalMin: 'Calories min', kcalMax: 'Calories max',
@@ -33,7 +33,7 @@ const LABELS = {
   fiber: 'Fibre', fiberMin: 'Fibre floor', fiberMax: 'Fibre max',
   satFatPct: 'Sat fat limit', addedSugarCap: 'Added sugar limit',
 }
-const UNITS = { goalwt: ' kg', maintKcal: ' kcal', maintWeeks: ' wk', kcalTarget: ' kcal', kcalMin: ' kcal', kcalMax: ' kcal', satFatPct: '% of kcal', addedSugarCap: ' g' }
+const UNITS = { weight: ' kg', goalwt: ' kg', maintKcal: ' kcal', maintWeeks: ' wk', kcalTarget: ' kcal', kcalMin: ' kcal', kcalMax: ' kcal', satFatPct: '% of kcal', addedSugarCap: ' g' }
 const GOALS = [['lose', 'Lose'], ['maintain', 'Maintain'], ['build', 'Build']]
 const NUM_KEYS = Object.keys(targetKeys(targetsFor({})))
 
@@ -75,7 +75,7 @@ function same(a, b) {
 }
 
 export function renderSettings(container, opts) {
-  const { session, profiles, profile, settings: s, offline, onSaveSettings, onSwitchProfile, onSignedOut, onOpenClaudeLog, onClaudeAccessChanged } = opts
+  const { session, profiles, profile, settings: s, offline, onSaveSettings, onSwitchProfile, onSignedOut, onSignOut, onOpenClaudeLog, onClaudeAccessChanged } = opts
   if (!draft || draft.profileId !== profile.id) draft = draftFrom(s, profile.id)
   const d = draft
   const rerender = () => renderSettings(container, opts)
@@ -250,6 +250,7 @@ export function renderSettings(container, opts) {
     confirm: (msg, label) => confirmDialog(msg, label, { danger: label === 'Disconnect' }),
   })
   container.querySelector('#signOutBtn').onclick = async () => {
+    if (onSignOut) return onSignOut() // desktop: its own sign-out, which warns about unsaved entries
     if (!(await confirmDialog('Sign out?', 'Sign out'))) return
     await signOut()
     onSignedOut()
@@ -259,13 +260,22 @@ export function renderSettings(container, opts) {
 // Trends → "Use ≈2,140": the same review sheet, with the learned maintenance
 // swapped in, so every number it moves is listed before anything is saved.
 export function reviewMaintenance(s, learned, onSaveSettings) {
-  const base = { ...s, maintKcal: learned.kcal, maintWeeks: learned.weeks }
-  const patch = patchFor(s, draftFrom(base, null), base)
+  reviewWith(s, { maintKcal: learned.kcal, maintWeeks: learned.weeks }, onSaveSettings, 'Maintenance updated')
+}
+
+// The same sheet for any input swapped in (learned maintenance, a new weigh-in's
+// body weight): the input itself plus every target it moves, old → new. Nothing
+// changes until Save. With "Adjust numbers myself" on, only the input changes.
+export function reviewWith(s, overrides, onSaveSettings, doneMsg = 'Settings saved') {
+  const base = { ...s, ...overrides }
+  const own = Object.fromEntries(Object.entries(overrides).filter(([k, v]) => !same(s[k], v)))
+  const patch = { ...own, ...patchFor(s, draftFrom(base, null), base) }
+  if (!Object.keys(patch).length) { toast('Nothing changes'); return }
   openReview(s, patch, async () => {
     try {
       draft = null
       await onSaveSettings(patch)
-      toast('Maintenance updated')
+      toast(doneMsg)
       return true
     } catch (e) {
       toast(e.message || 'Save failed')
@@ -390,6 +400,7 @@ function show(k, v) {
   if (typeof v === 'boolean') return v ? 'on' : 'off'
   if (k === 'goalType') return v[0].toUpperCase() + v.slice(1)
   if (k === 'maintWeeks' && v === 0) return 'not learned yet'
+  if (typeof v === 'number' && (k === 'weight' || k === 'goalwt')) return fmtWt(v) + ' kg' // 75.7, 80.5: not rounded to whole kg
   if (typeof v === 'number') return fmtNum(v) + (UNITS[k] ?? (NUM_KEYS.includes(k) ? ' g' : ''))
   return String(v)
 }

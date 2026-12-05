@@ -77,12 +77,18 @@ export function renderTrends(container, opts) {
   container.querySelectorAll('#rangeToggle button').forEach(b => {
     b.onclick = () => { range = Number(b.dataset.r); renderTrends(container, opts) }
   })
+  bindMaintCard(container, { totals, checkins, settings, today, onSaveSettings, rerender: () => renderTrends(container, opts) })
+}
+
+// Use → the Settings review sheet; Keep → remembered (see maintCardHtml).
+// Shared with the desktop Trends page (src/desktop/v3.js).
+export function bindMaintCard(container, { totals, checkins, settings, today, onSaveSettings, rerender }) {
   const use = container.querySelector('#maintUse')
   if (use) use.onclick = () => reviewMaintenance(settings, learnedFor(totals, checkins, settings, today), onSaveSettings)
   const keep = container.querySelector('#maintKeep')
   if (keep) keep.onclick = () => {
     try { localStorage.setItem(KEPT_KEY, keep.dataset.learned) } catch { /* asked again next time */ }
-    renderTrends(container, opts)
+    rerender()
   }
 }
 
@@ -152,12 +158,12 @@ function topFoodsHtml(history, dates) {
 /* ── learned maintenance (Hall & Chow 2011; goalCalc.js learnMaintenance) ── */
 
 const KEPT_KEY = 'nutrilog_maint_kept' // the learned value the user chose to keep the plan over
-const learnedFor = (totals, checkins, settings, today) =>
+export const learnedFor = (totals, checkins, settings, today) =>
   learnMaintenance(totals, checkins, { today, bodyfat: settings.bodyfat })
 
 // A suggestion only: Use opens the Settings review sheet, Keep hides the
 // buttons until the learned value moves 50+ kcal from the one kept.
-function maintCardHtml(totals, checkins, settings, today) {
+export function maintCardHtml(totals, checkins, settings, today) {
   const m = learnedFor(totals, checkins, settings, today)
   if (!m) return ''
   const plan = maintenanceOf(settings)

@@ -20,7 +20,7 @@ function writeSortMode(mode) {
 const HERO_CELLS = 25
 const CAP_CELLS = 10
 
-function greeting(d = new Date()) {
+export function greeting(d = new Date()) {
   const h = d.getHours()
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
@@ -124,7 +124,7 @@ export function renderToday(container, opts) {
 
 // Calorie hero: one solid purple block, the day as 25 cells. Past the top of
 // the range the block turns navy (the same "over" colour History uses).
-function heroHtml(totals, settings, count) {
+export function heroHtml(totals, settings, count) {
   const goal = goalFor(settings, 'kcal')
   const target = goal.target
   const eaten = totals.kcal
@@ -150,7 +150,7 @@ function heroHtml(totals, settings, count) {
     </section>`
 }
 
-function macroCardHtml(key, consumed, settings) {
+export function macroCardHtml(key, consumed, settings) {
   const d = MACROS[key]
   const goal = goalFor(settings, key)
   const pct = goal.target ? Math.min(100, (consumed / goal.target) * 100) : 0
@@ -174,7 +174,7 @@ function macroCardHtml(key, consumed, settings) {
 
 // Sat fat + added sugar as 10-cell meters against the profile's limits.
 // Entries without the field are unknown, not 0, so the total is a floor.
-function capsHtml(meals, settings) {
+export function capsHtml(meals, settings) {
   const lim = capLimits(settings)
   const t = capTotals(meals)
   const one = (label, used, limit, unknown) => {
