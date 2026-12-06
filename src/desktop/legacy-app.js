@@ -4480,7 +4480,7 @@ function renderTplDraftMeals(){
           <option value="snack"     ${m.cat==='snack'?'selected':''}>Snack</option>
         </select>
         <input type="time" value="${m.time||'08:00'}" onchange="_tplDraftMeals[${i}].time=this.value"
-          style="background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 6px;font-size:11px;font-family:var(--fb);width:88px;">
+          style="background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 6px;font-size:11px;font-family:var(--fb);width:108px;">
         <input type="number" value="${m.serving}" min="0.1" step="any"
           style="width:60px;background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 6px;font-size:12px;text-align:right;"
           oninput="updateTplServing(${i},this.value)" title="Serving">

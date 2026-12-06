@@ -303,7 +303,8 @@ function renderToday() {
   // The panel holds what is being typed: rebuild it only when what it lists
   // changed (foods/templates arrived, profile switched) and it isn't in use.
   const panel = document.getElementById('v3LogPanel')
-  const sig = [NutriCloud.profileId, st.foodLib.length, Object.keys(st.histIdx).length, st.templates.map(t => t.id + t.name).join(',')].join('|')
+  const sig = [NutriCloud.profileId, st.foodLib.length, Object.keys(st.histIdx).length,
+    st.templates.map(t => t.id + t.name + t.meals.map(m => m.name + m.serving + m.kcal + (m.cat || '') + (m.time || '')).join()).join(',')].join('|')
   if (panel && sig !== panelSig && !panel.contains(document.activeElement)) {
     panelSig = sig
     renderLogPanel(panel, st)
@@ -334,7 +335,69 @@ function renderLogPanel(panel, st) {
           <b>${escapeHtml(t.name)}</b><span>${fmtNum(tot.kcal)} kcal · P ${Math.round(tot.protein)}</span></button>`
       }).join('')}
     </div>`
-  tpl.querySelectorAll('.dt-tpl').forEach(b => { b.onclick = () => window.v3ApplyTemplate?.(b.dataset.id) })
+  tpl.querySelectorAll('.dt-tpl').forEach(b => {
+    b.onclick = () => window.v3ApplyTemplate?.(b.dataset.id)
+    b.onmouseenter = () => tplPeek.show(b, st.templates.find(t => t.id === b.dataset.id))
+    b.onmouseleave = () => tplPeek.hide()
+  })
+}
+
+// Hover a template → a card beside it with every food, the totals, and
+// Add to today / Edit (the legacy template editor, openTplEdit).
+const CAT_ORDER = ['breakfast', 'lunch', 'dinner', 'snack']
+const tplPeek = {
+  el: null, timer: 0,
+  ensure() {
+    if (this.el) return this.el
+    const el = document.createElement('div')
+    el.className = 'tpl-peek'
+    el.onmouseenter = () => clearTimeout(this.timer)
+    el.onmouseleave = () => this.hide()
+    document.body.appendChild(el)
+    return (this.el = el)
+  },
+  show(anchor, t) {
+    if (!t) return
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.open(anchor, t), 180)
+  },
+  open(anchor, t) {
+    const el = this.ensure()
+    const tot = sumMacros(t.meals)
+    const rows = t.meals.map((m, i) => ({ m, i, c: CAT_ORDER.includes(m.cat || m.category) ? (m.cat || m.category) : 'snack' }))
+      .sort((a, b) => CAT_ORDER.indexOf(a.c) - CAT_ORDER.indexOf(b.c) || (a.m.time || '').localeCompare(b.m.time || '') || a.i - b.i)
+    el.innerHTML = `
+      <div class="tp-name">${escapeHtml(t.name)}</div>
+      <div class="tp-tots">
+        <span class="k"><b>${fmtNum(tot.kcal)}</b> kcal</span>
+        <span class="p"><b>${Math.round(tot.protein)}</b> P</span>
+        <span class="c"><b>${Math.round(tot.carbs)}</b> C</span>
+        <span class="f"><b>${Math.round(tot.fat)}</b> F</span>
+        <span class="fi"><b>${Math.round(tot.fiber)}</b> Fi</span>
+      </div>
+      <div class="tp-list">${rows.map(({ m, c }) => `
+        <div class="tp-row">
+          <span class="tp-cat ${c}">${c[0].toUpperCase() + c.slice(1)}${m.time ? ` · ${escapeHtml(m.time)}` : ''}</span>
+          <span class="tp-food">${escapeHtml(m.name)}<small>${escapeHtml(`${m.serving ?? ''} ${m.unit || ''}`.trim())}</small></span>
+          <span class="tp-kcal">${fmtNum(m.kcal)}</span>
+        </div>`).join('')}
+      </div>
+      <div class="tp-acts">
+        <button type="button" class="tp-edit">Edit</button>
+        <button type="button" class="tp-add">Add to today</button>
+      </div>`
+    el.querySelector('.tp-add').onclick = () => { this.close(); window.v3ApplyTemplate?.(t.id) }
+    el.querySelector('.tp-edit').onclick = () => { this.close(); window.openTplEdit?.(t.id) }
+    el.classList.add('open')
+    // left of the panel, top aligned with the tile, kept inside the window
+    const r = anchor.getBoundingClientRect()
+    const w = el.offsetWidth, h = el.offsetHeight
+    const left = r.left - w - 12 > 8 ? r.left - w - 12 : Math.min(r.right + 12, innerWidth - w - 8)
+    el.style.left = left + 'px'
+    el.style.top = Math.max(8, Math.min(r.top - 8, innerHeight - h - 8)) + 'px'
+  },
+  hide() { clearTimeout(this.timer); this.timer = setTimeout(() => this.close(), 220) },
+  close() { clearTimeout(this.timer); this.el?.classList.remove('open') },
 }
 
 /* ─────────────────────────── History (Phase 3c) ─────────────────────────── */

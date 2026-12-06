@@ -313,3 +313,31 @@ input, select, textarea { font-family: var(--font); }
 #page-history .dt-log td.nr { white-space: nowrap; }
 #page-history .dt-log .dq-gap, #page-history .dt-log .dq-est { white-space: nowrap; }
 #page-history .day-note-input { min-height: 24px; }
+
+/* Template hover card (v3.js tplPeek): every food + totals, Edit / Add to today */
+.tpl-peek {
+  position: fixed; z-index: 1200; width: 360px; max-height: min(70vh, 560px); display: none; flex-direction: column; gap: 10px;
+  background: var(--card); color: var(--ink); border-radius: 18px; padding: 14px 16px; font-family: var(--font);
+  box-shadow: inset 0 0 0 1px var(--card-line), 0 18px 40px rgba(10, 8, 30, .22);
+}
+.tpl-peek.open { display: flex; }
+.tp-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.tp-tots { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-tots span { background: var(--page); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.tp-tots b { color: var(--ink); font-weight: 800; }
+.tp-tots .k { background: var(--accent); color: #fff; } .tp-tots .k b { color: #fff; }
+.tp-tots .p b { color: var(--p-ink); } .tp-tots .c b { color: var(--c-ink); } .tp-tots .f b { color: var(--f-ink); } .tp-tots .fi b { color: var(--ok-ink); }
+.tp-list { overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
+.tp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cat kcal" "food kcal"; column-gap: 10px; padding: 7px 0; border-top: 1px solid var(--track); }
+.tp-row:first-child { border-top: none; }
+.tp-cat { grid-area: cat; font-size: 11px; font-weight: 700; color: var(--muted); }
+.tp-cat.breakfast { color: var(--cat-b-ink); } .tp-cat.lunch { color: var(--cat-l-ink); } .tp-cat.dinner { color: var(--cat-d-ink); } .tp-cat.snack { color: var(--cat-s-ink); }
+.tp-food { grid-area: food; font-size: 13.5px; font-weight: 700; min-width: 0; }
+.tp-food small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.tp-kcal { grid-area: kcal; align-self: center; font-size: 14px; font-weight: 800; }
+.tp-acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.tp-acts button { height: 36px; border: none; border-radius: 10px; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+.tp-edit { background: var(--page); color: var(--ink); }
+.tp-edit:hover { background: var(--tint); color: var(--accent-ink); }
+.tp-add { background: var(--accent); color: #fff; }
+.tp-add:hover { filter: brightness(1.06); }
