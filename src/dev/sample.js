@@ -4,6 +4,8 @@
 // preview can never reach the real database. Not part of the build.
 
 export const params = new URLSearchParams(location.search)
+// &dark: the dark theme (Phase 5), for screenshots. Default light.
+if (params.has('dark')) { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.background = '#0E0C1C' }
 export const view = params.get('v') || 'today'
 export const iso = (d, h, m) => { const x = new Date(d); x.setHours(h, m, 0, 0); return x.toISOString() }
 export const now = new Date()

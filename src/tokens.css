@@ -1,4 +1,4 @@
-﻿/* NutriLog v3 look (phone). Light only for now; dark comes in a later phase.
+﻿/* NutriLog v3 look (phone + desktop). Light, and dark under <html data-theme="dark"> (theme.js).
    Approved palette 2026-12-03 (preview canvas "NutriLog v3"): Aura purple
    accent, navy ink + dark blocks, lavender page, white cards, and four macro
    colours chosen to stay apart from the purple and from each other.
@@ -55,7 +55,84 @@
   --c-warn: var(--warn); --c-redline: var(--danger);
   --on-accent: #FFFFFF;
 
+  /* roles that differ between light and dark (Phase 5). In light most of
+     them are the navy ink; in dark they can't be, so they get their own name. */
+  --block: #16132E;         /* dark blocks: tab bar, banners, toast, sidebar, maintenance card */
+  --block-2: #2E2A52;       /* buttons / tiles on a dark block */
+  --block-line: transparent;
+  --over: #16132E;          /* over the max (calendar, bars, caps) */
+  --on-over: #FFFFFF;
+  --hero-over: #16132E;     /* the calorie hero once over the max */
+  --active: #16132E;        /* selected chip / meal tab */
+  --on-active: #FFFFFF;
+  --card-line: transparent; /* hairline around cards (dark only) */
+  --overlay: rgba(22, 19, 46, .45);
+  --p-ink: #C2333A; --c-ink: #1267B3; --f-ink: #A86600; /* macro numbers as text */
+  --ok-ink: #2F6B43;
+  --seg-on: #FFFFFF; --seg-on-ink: #16132E; /* selected option in a segmented control */
+  --bar-muted: #A8A3C2;     /* older weigh-in bars */
+  --cat-b-bg: #E4E0FF; --cat-b-ink: #3D2FB8;
+  --cat-l-bg: #E3EEDF; --cat-l-ink: #2F6B43;
+  --cat-d-bg: #2E2A52; --cat-d-ink: #FFFFFF;
+  --cat-s-bg: #DCEBFF; --cat-s-ink: #0B5CA8;
+
   --font: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', system-ui, sans-serif;
   --r-sm: 12px; --r: 16px; --r-lg: 20px; --r-xl: 22px;
   --sh: 0 10px 30px rgba(22, 19, 46, .14);
+}
+
+/* Dark (Phase 5, mockup approved 2026-12-06: canvas "NutriLog dark mode").
+   Near-black with a purple cast, cards with a hairline, the purple unchanged.
+   "Over the max" flips from navy to pale lavender (navy vanishes on dark).
+   Both selectors: tokens are declared on body too, which would otherwise win. */
+:root[data-theme="dark"], :root[data-theme="dark"] body {
+  --accent-light: #A79FFF;
+  --accent-ink: #C9C2FF;
+  --tint: #2D2768;
+  --under: #4A4290;
+  --ink: #F2F0FF;
+  --ink-2: #C9C5E0;
+  --page: #0E0C1C;
+  --card: #1B1835;
+  --track: #2E2A4D;
+  --line: #36315A;
+  --muted: #A9A3C8;
+
+  --protein: #FF5A5F;
+  --carbs: #3B9BF2;
+  --fat: #F7B030;
+  --fibre: #3DBA68;
+  --ok: #3DBA68;
+  --warn: #F08A4B;
+  --danger: #FF5A5F;
+
+  --border2: #4A4572;
+  --text3: #8C86AD;
+  --accent-glow: rgba(139, 130, 255, .3);
+  --green-dim: #16301F;
+  --red-dim: #3A1A24;
+  --yellow: #E8BE4A; --yellow-dim: #3A2E10;
+  --blue-dim: #122A44;
+  --orange-dim: #3A2410;
+
+  --block: #221D45;
+  --block-2: #332E5C;
+  --block-line: #332E5C;
+  --over: #E8E5FF;
+  --on-over: #16132E;
+  --hero-over: #2A2552;
+  --active: #6457EA;
+  --on-active: #FFFFFF;
+  --card-line: #2A2650;
+  --overlay: rgba(4, 3, 12, .62);
+  --p-ink: #FF8A8E; --c-ink: #7DBDF7; --f-ink: #F7C063;
+  --ok-ink: #7FD39A;
+  --seg-on: #6457EA; --seg-on-ink: #FFFFFF;
+  --bar-muted: #4A4572;
+  --cat-b-bg: #2D2768; --cat-b-ink: #C9C2FF;
+  --cat-l-bg: #16301F; --cat-l-ink: #7FD39A;
+  --cat-d-bg: #E8E5FF; --cat-d-ink: #16132E;
+  --cat-s-bg: #122A44; --cat-s-ink: #8CC4F5;
+
+  --sh: 0 10px 30px rgba(0, 0, 0, .5);
 }

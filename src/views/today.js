@@ -1,8 +1,8 @@
-import { MEAL_CATEGORIES, MEAL_ICON, MEAL_LABEL, guessCategory } from '../categories.js'
-import { logEntry, deleteEntry, updateEntry } from '../mealOps.js'
+import { MEAL_CATEGORIES, MEAL_ICON, MEAL_LABEL } from '../categories.js'
+import { deleteEntry, updateEntry } from '../mealOps.js'
 import { icon } from '../icons.js'
-import { todayStr, nowTime, longDateLabel, confirmDialog, toast, escapeHtml, fmtNum, round1, sumMacros } from '../helpers.js'
-import { MACROS, macroOrder, goalFor, frequentFoods, capLimits, capTotals } from '../nutrition.js'
+import { todayStr, longDateLabel, confirmDialog, toast, escapeHtml, fmtNum, round1, sumMacros } from '../helpers.js'
+import { MACROS, macroOrder, goalFor, capLimits, capTotals } from '../nutrition.js'
 import { enableSwipeRows } from '../swipe.js'
 import { openEditSheet } from './editEntry.js'
 import { photoInboxHtml, bindPhotoInbox } from './photoInbox.js'
@@ -28,7 +28,6 @@ export function greeting(d = new Date()) {
 export function renderToday(container, opts) {
   const { profile, profiles, settings, todayMeals, history, photos = [], offline, foodLibrary = [], onChanged, onAdd, onOpenSettings } = opts
   const totals = sumMacros(todayMeals)
-  const frequent = frequentFoods(history)
   const sortMode = readSortMode()
   const name = profile.name || ''
 
@@ -46,15 +45,7 @@ export function renderToday(container, opts) {
     <div class="macro-grid">${macroOrder(settings).map(k => macroCardHtml(k, totals[k], settings)).join('')}</div>
     ${capsHtml(todayMeals, settings)}
     ${photoInboxHtml(photos, { offline })}
-    ${frequent.length ? `
-      <h2>Quick log</h2>
-      <div class="chip-scroll" id="quickChips">
-        ${frequent.map((f, i) => `
-          <button class="food-chip" type="button" data-i="${i}">
-            <span class="food-chip-name">${escapeHtml(f.name)}</span>
-            <span class="food-chip-kcal">${fmtNum(f.latest.kcal)} kcal</span>
-          </button>`).join('')}
-      </div>` : ''}
+
     <div class="section-row">
       <h2>Today's meals</h2>
       ${todayMeals.length ? `
@@ -75,24 +66,6 @@ export function renderToday(container, opts) {
       if (btn.dataset.sort === sortMode) return
       writeSortMode(btn.dataset.sort)
       renderToday(container, opts)
-    }
-  })
-
-  container.querySelectorAll('#quickChips .food-chip').forEach(chip => {
-    chip.onclick = async () => {
-      if (chip.disabled) return
-      chip.disabled = true
-      const base = frequent[Number(chip.dataset.i)].latest
-      const date = todayStr()
-      const entry = { ...base, date, time: nowTime(), cat: guessCategory() }
-      try {
-        await logEntry(profile.id, date, entry)
-        toast(`Logged ${entry.name}`)
-        onChanged()
-      } catch (e) {
-        toast(e.message || 'Failed to log')
-        chip.disabled = false
-      }
     }
   })
 

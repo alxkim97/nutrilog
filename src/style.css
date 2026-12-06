@@ -57,7 +57,7 @@ body::before {
   position: fixed;
   top: 0; left: 0; right: 0;
   height: env(safe-area-inset-top, 0px);
-  background: var(--ink);
+  background: var(--block);
   z-index: 150;
   pointer-events: none;
 }
@@ -140,7 +140,7 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
   border-radius: 10px; height: 38px; padding: 0 10px; font-size: 13.5px; font-weight: 700;
   transition: background .15s ease, color .15s ease;
 }
-.segmented button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(22, 19, 46, .12); }
+.segmented button.active { background: var(--seg-on); color: var(--seg-on-ink); box-shadow: 0 1px 3px rgba(22, 19, 46, .12); }
 .segmented.sm { padding: 3px; gap: 2px; margin-bottom: 0; border-radius: 11px; }
 .segmented.sm button { height: 30px; padding: 0 11px; font-size: 12.5px; border-radius: 8px; }
 
@@ -154,10 +154,10 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   width: calc(min(100vw, 480px) - 28px);
   display: flex; align-items: center;
-  background: var(--ink);
+  background: var(--block);
   border-radius: 26px;
   padding: 7px 6px;
-  box-shadow: 0 12px 30px rgba(22, 19, 46, .32);
+  box-shadow: 0 0 0 1px var(--block-line), 0 12px 30px rgba(22, 19, 46, .32);
   z-index: 10;
 }
 .tab {
@@ -177,17 +177,17 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
   display: flex; align-items: center; justify-content: center;
   width: 60px; height: 60px; margin-top: -32px; border-radius: 999px;
   background: var(--accent); color: #fff;
-  border: 4px solid var(--ink);
+  border: 4px solid var(--block);
 }
 
 /* Claude banner on the phone: a dark strip with dark buttons. .screen beats
    the shared stylesheet claudeAccess.js injects after this one. */
 .screen > .ca-banner {
-  background: var(--ink); color: #fff; border: none; border-radius: 16px;
+  background: var(--block); color: #fff; border: none; border-radius: 16px; box-shadow: 0 0 0 1px var(--block-line);
   padding: 10px 12px; margin: 0 0 14px; font-size: 13px;
 }
 .screen > .ca-banner .ca-dim { color: var(--on-dark-muted); }
-.screen > .ca-banner button { background: var(--ink-2); color: #fff; padding: 7px 12px; border-radius: 10px; }
+.screen > .ca-banner button { background: var(--block-2); color: #fff; padding: 7px 12px; border-radius: 10px; }
 .screen > .ca-banner .ca-banner-stop { background: var(--accent); }
 
 /* ── Today ── */
@@ -210,7 +210,7 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
   border-radius: var(--r-xl); padding: 18px 18px 16px;
   display: flex; flex-direction: column; gap: 12px;
 }
-.hero.over { background: var(--ink); }
+.hero.over { background: var(--hero-over); }
 .hero-top { display: flex; align-items: flex-end; gap: 12px; }
 .hero-main { flex: 1; min-width: 0; }
 .hero-k { font-size: 13px; font-weight: 600; opacity: .9; }
@@ -240,7 +240,7 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
 .cap-top b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .cap-cells { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; }
 .cap-cells i { height: 10px; border-radius: 3px; background: var(--line); }
-.cap-cells i.on { background: var(--ink); }
+.cap-cells i.on { background: var(--over); }
 .cap-card.over .cap-cells i.on { background: var(--danger); }
 .cap-card.over .cap-top b { color: var(--danger); }
 .cap-unk { font-size: 11px; color: var(--text3); font-weight: 500; }
@@ -260,10 +260,10 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
 .food-chip-kcal { font-size: 12px; color: var(--muted); font-weight: 600; }
 
 /* meal colours: solid tile + its ink */
-.cat-breakfast { --cat-bg: #E4E0FF; --cat-ink: #3D2FB8; }
-.cat-lunch { --cat-bg: #E3EEDF; --cat-ink: #2F6B43; }
-.cat-dinner { --cat-bg: #2E2A52; --cat-ink: #FFFFFF; }
-.cat-snack { --cat-bg: #DCEBFF; --cat-ink: #0B5CA8; }
+.cat-breakfast { --cat-bg: var(--cat-b-bg); --cat-ink: var(--cat-b-ink); }
+.cat-lunch { --cat-bg: var(--cat-l-bg); --cat-ink: var(--cat-l-ink); }
+.cat-dinner { --cat-bg: var(--cat-d-bg); --cat-ink: var(--cat-d-ink); }
+.cat-snack { --cat-bg: var(--cat-s-bg); --cat-ink: var(--cat-s-ink); }
 
 .meal-card { background: var(--card); border-radius: 18px; padding: 2px 14px; margin-bottom: 10px; }
 .meal-card-head { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
@@ -293,9 +293,9 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
 .meal-kcal { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .meal-macros { display: flex; gap: 6px; justify-content: flex-end; font-size: 11px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .meal-macros i { font-style: normal; }
-.meal-macros .p { color: #C2333A; }
-.meal-macros .c { color: #1267B3; }
-.meal-macros .f { color: #A86600; }
+.meal-macros .p { color: var(--p-ink); }
+.meal-macros .c { color: var(--c-ink); }
+.meal-macros .f { color: var(--f-ink); }
 .rank { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: var(--tint); color: var(--accent-ink); font-size: 12.5px; font-weight: 800; flex-shrink: 0; }
 
 /* swipe-to-reveal (Edit / Delete) — wraps a .meal-row with hidden action
@@ -332,7 +332,7 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
 }
 .meal-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .meal-tab { border: none; border-radius: 12px; height: 42px; background: var(--card); color: var(--ink); font-size: 13.5px; font-weight: 700; }
-.meal-tab.active { background: var(--ink); color: #fff; }
+.meal-tab.active { background: var(--active); color: var(--on-active); }
 .mode-toggle { margin-bottom: 12px; }
 .search-field { position: relative; margin-bottom: 12px; }
 .search-field > .ico { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
@@ -386,8 +386,8 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
 }
 .cat-chip > .ico { color: var(--cat-ink, currentColor); }
 .cat-chip.cat-dinner > .ico { color: var(--ink-2); }
-.cat-chip.active { background: var(--ink); color: #fff; }
-.cat-chip.active > .ico { color: #fff; }
+.cat-chip.active { background: var(--active); color: var(--on-active); }
+.cat-chip.active > .ico { color: var(--on-active); }
 .save-btn { margin-top: 24px; }
 
 /* ── History ── */
@@ -407,7 +407,7 @@ label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; 
 .cal-day span { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cal-day.in { background: var(--accent); color: #fff; }
 .cal-day.under { background: var(--under); color: var(--ink); }
-.cal-day.over { background: var(--ink); color: #fff; }
+.cal-day.over { background: var(--over); color: var(--on-over); }
 .cal-day.today { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-ink); }
 .cal-day.empty { background: var(--page); color: var(--text3); }
 .cal-day.future { background: transparent; color: var(--text3); box-shadow: inset 0 0 0 1px var(--line); }
@@ -421,7 +421,7 @@ button.cal-day:active { transform: scale(.94); }
 .cal-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .cal-legend i.in { background: var(--accent); }
 .cal-legend i.under { background: var(--under); }
-.cal-legend i.over { background: var(--ink); }
+.cal-legend i.over { background: var(--over); }
 .cal-legend .muted-sm { margin-left: auto; }
 .day-head { margin-top: 22px; }
 .day-head h2 { font-size: 21px; }
@@ -437,11 +437,11 @@ button.cal-day:active { transform: scale(.94); }
 .tot.fi span::before { background: var(--fibre); }
 .tot.kcal { background: var(--accent); color: #fff; }
 .tot.kcal.under { background: var(--under); color: var(--ink); }
-.tot.kcal.over { background: var(--ink); color: #fff; }
+.tot.kcal.over { background: var(--over); color: var(--on-over); }
 .tot.kcal span { color: inherit; opacity: .85; }
 
 /* ── Trends ── */
-.dark-block { background: var(--ink); color: #fff; border-radius: var(--r-lg); padding: 16px; margin-bottom: 12px; }
+.dark-block { background: var(--block); box-shadow: inset 0 0 0 1px var(--block-line); color: #fff; border-radius: var(--r-lg); padding: 16px; margin-bottom: 12px; }
 .dark-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .dark-k { font-size: 12.5px; font-weight: 600; color: var(--on-dark-muted); }
 .dark-big { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -450,13 +450,13 @@ button.cal-day:active { transform: scale(.94); }
 .dark-side b { font-size: 16px; color: #fff; font-variant-numeric: tabular-nums; }
 .dark-note { font-size: 12px; line-height: 1.45; color: var(--on-dark-muted); margin: 8px 0 12px; }
 .dark-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.dark-stats div { background: var(--ink-2); border-radius: 12px; padding: 10px 12px; }
+.dark-stats div { background: var(--block-2); border-radius: 12px; padding: 10px 12px; }
 .dark-stats span { display: block; font-size: 11.5px; font-weight: 600; color: var(--on-dark-muted); }
 .dark-stats b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .chart { display: block; width: 100%; height: 150px; }
 .cbar.in { fill: var(--accent); }
 .cbar.under { fill: var(--under); }
-.cbar.over { fill: var(--ink); }
+.cbar.over { fill: var(--over); }
 .ctarget { stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .chart-axis { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); font-weight: 600; margin-top: 8px; }
 .tile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
@@ -502,11 +502,11 @@ button.cal-day:active { transform: scale(.94); }
 .screen .ca-btn.danger { background: var(--red-dim); color: var(--danger); }
 .screen .ca-undo { background: var(--tint); color: var(--accent-ink); }
 .screen .ca-status { background: var(--page); border-radius: 12px; padding: 10px 12px; border: none; }
-.screen .ca-status.on { background: var(--ink); color: #fff; border: none; }
+.screen .ca-status.on { background: var(--block); color: #fff; border: none; }
 .screen .ca input[type=email], .screen .ca input[type=text] { background: var(--page); border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; }
 .screen .ca-page .ca-status { padding: 14px 16px; border-radius: var(--r-lg); font-size: 14px; }
 .screen .ca-chip { border: none; background: var(--card); color: var(--ink); padding: 8px 13px; border-radius: 11px; font-weight: 700; }
-.screen .ca-chip.active { background: var(--ink); color: #fff; }
+.screen .ca-chip.active { background: var(--active); color: var(--on-active); }
 .screen .ca-day { font-size: 13px; font-weight: 700; color: var(--muted); margin: 4px 2px 8px; }
 .screen .ca-group { background: var(--card); border: none; border-radius: 18px; padding: 2px 14px; }
 .screen .ca-log-row { border-top-color: var(--line); padding: 11px 0; }
@@ -531,7 +531,7 @@ button.cal-day:active { transform: scale(.94); }
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 40px);
-  background: var(--ink);
+  background: var(--block);
   color: #fff;
   padding: 11px 18px;
   border-radius: 14px;
@@ -548,7 +548,7 @@ button.cal-day:active { transform: scale(.94); }
 @keyframes sheetScaleIn { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
 .confirm-overlay {
   position: fixed; inset: 0; z-index: 200;
-  background: rgba(22, 19, 46, .45);
+  background: var(--overlay);
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
@@ -563,7 +563,7 @@ button.cal-day:active { transform: scale(.94); }
 @keyframes sheetSlideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 .sheet-overlay {
   position: fixed; inset: 0; z-index: 220;
-  background: rgba(22, 19, 46, .45);
+  background: var(--overlay);
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
   display: flex; align-items: flex-end; justify-content: center;
   animation: overlayFadeIn .15s ease;
@@ -582,7 +582,7 @@ button.cal-day:active { transform: scale(.94); }
 .sheet-box .btn.secondary { background: var(--page); }
 .sheet-box .card { background: var(--page); }
 .sheet-box .food-row, .sheet-box .meal-tab { background: var(--page); }
-.sheet-box .meal-tab.active { background: var(--ink); }
+.sheet-box .meal-tab.active { background: var(--active); }
 .sheet-box .segmented { background: var(--line); }
 .sheet-actions { display: flex; gap: 10px; margin-top: 20px; }
 .sheet-actions .btn { margin-top: 0; }
@@ -620,7 +620,7 @@ button.cal-day:active { transform: scale(.94); }
 .photo-tile-time { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .photo-status { align-self: flex-start; font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 7px; background: var(--track); color: var(--muted); }
 .photo-status.pending { background: var(--accent); color: #fff; }
-.photo-status.logged { background: var(--green-dim); color: #2F6B43; }
+.photo-status.logged { background: var(--green-dim); color: var(--ok-ink); }
 .photo-up { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .photo-up img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; flex-shrink: 0; }
 .photo-up-fields { flex: 1; min-width: 0; }
@@ -719,5 +719,14 @@ button.cal-day:active { transform: scale(.94); }
 .maint-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .maint-actions button { height: 44px; border: none; border-radius: 12px; color: #fff; font-weight: 700; font-size: 14px; }
 .maint-use { background: var(--accent); }
-.maint-keep { background: var(--ink-2); }
-.maint-status { font-size: 12.5px; font-weight: 700; background: var(--ink-2); border-radius: 12px; padding: 10px 12px; }
+.maint-keep { background: var(--block-2); }
+.maint-status { font-size: 12.5px; font-weight: 700; background: var(--block-2); border-radius: 12px; padding: 10px 12px; }
+
+/* ── Dark (Phase 5) ── cards get a hairline; --card-line is transparent in
+   light, so nothing changes there. No :root[data-theme] selectors in this file:
+   on the desktop it runs inside @scope (.v3), where they would never match. */
+.card, .macro-card, .cap-card, .meal-card, .tot, .stat-tile, .food-row, .food-chip, .photo-tile, .time-pill, .screen .ca-group {
+  box-shadow: inset 0 0 0 1px var(--card-line);
+}
+.tot.kcal { box-shadow: none; }
+.save-go { color: #3D2FB8; } /* always on white */

@@ -3,6 +3,7 @@ import { icon } from '../icons.js'
 import { confirmDialog, escapeHtml, fmtNum, toast } from '../helpers.js'
 import { renderClaudeAccess } from '../claudeAccess.js'
 import { MACROS } from '../nutrition.js'
+import { APPEARANCES, getAppearance, setAppearance, resolvedTheme } from '../theme.js'
 import {
   targetsFor, targetKeys, goalTypeOf, maintenanceOf, goalOffset, weeklyChange,
   LEGACY_GOAL, SOURCES,
@@ -25,7 +26,7 @@ const TARGET_FIELDS = [
 const LABELS = {
   weight: 'Body weight', goalType: 'Goal', goal: 'Goal (old desktop value)', goalwt: 'Goal weight', goalDate: 'By date',
   maintKcal: 'Maintenance', maintWeeks: 'Maintenance learned over', macroCustomized: 'Adjust numbers myself',
-  cholesterolManagement: 'Cholesterol care', reminderEnabled: 'Log reminder (desktop)',
+  cholesterolManagement: 'Cholesterol care', cholesterolPct: 'Cholesterol care: sat fat', reminderEnabled: 'Log reminder (desktop)',
   kcalTarget: 'Calories', kcalMin: 'Calories min', kcalMax: 'Calories max',
   protein: 'Protein', proteinMin: 'Protein floor', proteinMax: 'Protein max',
   carbs: 'Carbs', carbsMin: 'Carbs min', carbsMax: 'Carbs max',
@@ -33,7 +34,7 @@ const LABELS = {
   fiber: 'Fibre', fiberMin: 'Fibre floor', fiberMax: 'Fibre max',
   satFatPct: 'Sat fat limit', addedSugarCap: 'Added sugar limit',
 }
-const UNITS = { weight: ' kg', goalwt: ' kg', maintKcal: ' kcal', maintWeeks: ' wk', kcalTarget: ' kcal', kcalMin: ' kcal', kcalMax: ' kcal', satFatPct: '% of kcal', addedSugarCap: ' g' }
+const UNITS = { cholesterolPct: '% of kcal', weight: ' kg', goalwt: ' kg', maintKcal: ' kcal', maintWeeks: ' wk', kcalTarget: ' kcal', kcalMin: ' kcal', kcalMax: ' kcal', satFatPct: '% of kcal', addedSugarCap: ' g' }
 const GOALS = [['lose', 'Lose'], ['maintain', 'Maintain'], ['build', 'Build']]
 const NUM_KEYS = Object.keys(targetKeys(targetsFor({})))
 
@@ -47,16 +48,19 @@ function draftFrom(s, profileId) {
   const d = {
     profileId, custom, showSources: false,
     goalType: goalTypeOf(s), goalwt: +s.goalwt || null, goalDate: s.goalDate || null,
-    cholesterolManagement: !!s.cholesterolManagement, reminderEnabled: !!s.reminderEnabled,
+    cholesterolManagement: !!s.cholesterolManagement, cholesterolPct: cholPct(s), reminderEnabled: !!s.reminderEnabled,
     nums: {},
   }
   d.nums = custom ? pickNums(s) : targetKeys(targetsFor({ ...s, ...goalPart(s, d) }))
   return d
 }
+const cholPct = s => (+s.cholesterolPct === 7 ? 7 : 6)
 const pickNums = s => Object.fromEntries(NUM_KEYS.map(k => [k, s[k] == null || s[k] === '' ? null : +s[k]]))
 const goalPart = (s, d) => ({
   goalType: d.goalType, goal: LEGACY_GOAL[d.goalType], goalwt: d.goalwt, goalDate: d.goalDate,
   cholesterolManagement: d.cholesterolManagement, reminderEnabled: d.reminderEnabled,
+  // 6 is the default: only written once someone picks 7 (or it was saved before)
+  cholesterolPct: s.cholesterolPct == null && d.cholesterolPct === 6 ? undefined : d.cholesterolPct,
   maintKcal: maintenanceOf(s), maintWeeks: s.maintWeeks ?? 0, macroCustomized: d.custom,
 })
 
@@ -134,10 +138,25 @@ export function renderSettings(container, opts) {
         <div class="set-row-main"><div class="set-title">Cholesterol care</div><div class="set-sub">Sat fat under ${nums.satFatPct ?? '—'}%${satG ? ` (${satG} g)` : ''} · added sugar under ${nums.addedSugarCap ?? '—'} g</div></div>
         ${switchHtml('chol', d.cholesterolManagement, 'Cholesterol care')}
       </div>
+      ${d.cholesterolManagement && !d.custom ? `
+      <div class="set-row line">
+        <div class="set-row-main"><div class="set-title">How strict</div><div class="set-sub">${d.cholesterolPct === 7 ? 'NCEP cholesterol-lowering diet (TLC)' : 'AHA/ACC 2013, for LDL that needs to come down'}</div></div>
+        <div class="segmented sm" role="radiogroup" aria-label="Sat fat limit">
+          ${[6, 7].map(p => `<button type="button" role="radio" data-chol="${p}" aria-checked="${d.cholesterolPct === p}" class="${d.cholesterolPct === p ? 'active' : ''}">${p}%</button>`).join('')}
+        </div>
+      </div>` : ''}
       <div class="set-row line">
         <div class="set-row-main"><div class="set-title">Log reminder</div><div class="set-sub">Desktop app, if nothing is logged by ${escapeHtml(s.reminderTime || '20:00')}</div></div>
         ${switchHtml('reminder', d.reminderEnabled, 'Log reminder')}
       </div>
+    </section>
+
+    <h2>Appearance</h2>
+    <section class="card" id="appearance">
+      <div class="segmented" role="radiogroup" aria-label="Appearance">
+        ${APPEARANCES.map(([id, label]) => `<button type="button" role="radio" data-look="${id}" aria-checked="${getAppearance() === id}" class="${getAppearance() === id ? 'active' : ''}">${label}</button>`).join('')}
+      </div>
+      <div class="set-sub">${getAppearance() === 'auto' ? `Auto follows this device's setting (${resolvedTheme()} now).` : `Always ${getAppearance()}.`} Saved on this device only, so the phone and the PC can differ.</div>
     </section>
 
     ${profiles.length > 1 ? `
@@ -211,6 +230,7 @@ export function renderSettings(container, opts) {
     d.goalType = goalTypeOf(p)
     d.goalwt = +p.goalwt || null
     d.cholesterolManagement = !!p.cholesterolManagement
+    d.cholesterolPct = cholPct(p)
     d.nums = pickNums(p)
     toast('Old targets loaded: Review & save to put them back')
     rerender()
@@ -218,6 +238,8 @@ export function renderSettings(container, opts) {
 
   // ── switches ──
   container.querySelector('[data-switch="chol"]').onclick = () => { d.cholesterolManagement = !d.cholesterolManagement; rerender() }
+  container.querySelectorAll('[data-chol]').forEach(b => { b.onclick = () => { d.cholesterolPct = +b.dataset.chol; rerender() } })
+  container.querySelectorAll('[data-look]').forEach(b => { b.onclick = () => { setAppearance(b.dataset.look); rerender() } })
   container.querySelector('[data-switch="reminder"]').onclick = () => { d.reminderEnabled = !d.reminderEnabled; rerender() }
 
   // ── save ──

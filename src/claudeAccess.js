@@ -221,6 +221,8 @@ const CSS = `
 .ca-banner .ca-banner-stop { background: var(--accent); color: var(--on-accent, #fff); }
 
 /* activity page */
+.ca-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ca-pager .ca-btn:disabled { opacity: .4; cursor: default; }
 .ca-page { display: flex; flex-direction: column; gap: 14px; }
 .ca-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .ca-chip { font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer;
@@ -387,7 +389,17 @@ export function createClaudeBanner({ onOpenLog, onStopped, toast }) {
 
 /* ── full activity page ── */
 
-const PAGE = 50
+const PAGE = 20
+
+// One page of the log, newest first, filtered on the server, with the total
+// so the pager can say "Page 2 of 7".
+async function fetchLogPage(page, action) {
+  let q = supa.from('nutrilog_delegate_log').select('*', { count: 'exact' }).order('created_at', { ascending: false })
+  if (action !== 'all') q = q.eq('action', action)
+  const { data, error, count } = await q.range(page * PAGE, page * PAGE + PAGE - 1)
+  if (error) throw error
+  return { rows: data || [], total: count ?? (data || []).length }
+}
 const FILTERS = [['all', 'All'], ['insert', 'Added'], ['update', 'Edited'], ['delete', 'Deleted']]
 const localDay = iso => todayStr(new Date(iso))
 const clock = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -401,16 +413,24 @@ export async function renderClaudeLog(el, opts) {
   el.innerHTML = '<div class="ca-dim">Loading…</div>'
   let d
   let rows = []
-  let done = false
+  let total = 0
+  let page = 0
   let filter = 'all'
 
-  const loadMore = async () => {
-    const next = await fetchLog(PAGE, rows.length)
-    rows = rows.concat(next)
-    done = next.length < PAGE
+  const load = async () => {
+    const r = await fetchLogPage(page, filter)
+    rows = r.rows
+    total = r.total
+  }
+  const go = async (p, f = filter) => {
+    const prev = [page, filter]
+    page = p; filter = f
+    try { await load() } catch (err) { [page, filter] = prev; toast?.(err?.message || 'Failed to load') }
+    draw()
+    el.scrollIntoView?.({ block: 'start' })
   }
   try {
-    ;[d] = await Promise.all([fetchDelegate(), loadMore()])
+    ;[d] = await Promise.all([fetchDelegate(), load()])
   } catch (e) {
     el.innerHTML = e?.code === NOT_SET_UP || /does not exist|schema cache/i.test(e?.message || '')
       ? '<div class="ca-dim">Not set up yet. Run the "Claude access" SQL (2026-11-25) from SUPABASE-SETUP.md in Supabase first.</div>'
@@ -420,20 +440,20 @@ export async function renderClaudeLog(el, opts) {
 
   const draw = () => {
     if (!el.isConnected) return
-    const shown = rows.filter(x => filter === 'all' || x.action === filter)
+    const shown = rows
+    const pages = Math.max(1, Math.ceil(total / PAGE))
     const days = []
     for (const x of shown) {
       const day = localDay(x.created_at)
       if (days[days.length - 1]?.day !== day) days.push({ day, items: [] })
       days[days.length - 1].items.push(x)
     }
-    const count = a => rows.filter(x => a === 'all' || x.action === a).length
     const status = !d ? 'No helper connected. Connect one in Settings → Claude access.'
       : isOpen(d) ? `Editing is <strong>on</strong> until <strong>${fmtUntil(d.edit_until)}</strong>${d.edit_note ? ` · ${escapeHtml(d.edit_note)}` : ''}`
       : `Editing is off. ${escapeHtml(d.delegate_email)} can read ${escapeHtml(d.profile_id)}'s log but not change it.`
     el.innerHTML = `
       <div class="ca-status ${isOpen(d) ? 'on' : ''}">${status}</div>
-      <div class="ca-chips">${FILTERS.map(([id, label]) => `<button type="button" class="ca-chip ${filter === id ? 'active' : ''}" data-f="${id}">${label} ${count(id)}${done ? '' : '+'}</button>`).join('')}</div>
+      <div class="ca-chips">${FILTERS.map(([id, label]) => `<button type="button" class="ca-chip ${filter === id ? 'active' : ''}" data-f="${id}">${label}${filter === id ? ` ${total}` : ''}</button>`).join('')}</div>
       ${days.length ? days.map(g => `
         <div>
           <div class="ca-day">${escapeHtml(dateHeaderLabel(g.day))}</div>
@@ -442,15 +462,16 @@ export async function renderClaudeLog(el, opts) {
               <div><span class="ca-tag ${x.action}">${clock(x.created_at)}</span>${describe(x)}</div>
               ${x.undone_at ? '<span class="ca-dim">Undone</span>' : `<button class="ca-btn ca-undo" data-id="${x.id}" type="button">Undo</button>`}
             </div>`).join('')}</div>
-        </div>`).join('') : `<div class="ca-dim">${rows.length ? 'None of this kind loaded yet.' : 'Claude has not changed anything yet.'}</div>`}
-      ${done ? '' : '<button class="ca-btn" id="caLoadMore" type="button">Load older activity</button>'}`
+        </div>`).join('') : `<div class="ca-dim">${rows.length ? 'Nothing of this kind.' : 'Claude has not changed anything yet.'}</div>`}
+      ${pages > 1 ? `<nav class="ca-pager" aria-label="Pages">
+        <button class="ca-btn" id="caPrev" type="button" ${page === 0 ? 'disabled' : ''}>‹ Newer</button>
+        <span class="ca-dim">Page ${page + 1} of ${pages}</span>
+        <button class="ca-btn" id="caNext" type="button" ${page >= pages - 1 ? 'disabled' : ''}>Older ›</button>
+      </nav>` : ''}`
 
-    el.querySelectorAll('.ca-chip').forEach(b => { b.onclick = () => { filter = b.dataset.f; draw() } })
-    el.querySelector('#caLoadMore')?.addEventListener('click', async (e) => {
-      e.currentTarget.disabled = true
-      try { await loadMore() } catch (err) { toast?.(err?.message || 'Failed to load') }
-      draw()
-    })
+    el.querySelectorAll('.ca-chip').forEach(b => { b.onclick = () => { if (b.dataset.f !== filter) go(0, b.dataset.f) } })
+    el.querySelector('#caPrev')?.addEventListener('click', () => go(page - 1))
+    el.querySelector('#caNext')?.addEventListener('click', () => go(page + 1))
     el.querySelectorAll('.ca-undo').forEach(btn => {
       btn.onclick = async () => {
         btn.disabled = true

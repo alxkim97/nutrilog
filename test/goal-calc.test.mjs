@@ -51,6 +51,9 @@ test('v3: goal offsets, saved maintenance, cholesterol care off', () => {
   assert.equal(targetsFor({ ...alex, goalType: 'maintain' }).kcal.target, 2232)
   assert.equal(targetsFor({ ...alex, maintKcal: 2140 }).kcal.target, 2440)
   assert.equal(targetsFor({ ...alex, cholesterolManagement: false }).satFatPct, 10)
+  assert.equal(targetsFor({ ...alex, cholesterolPct: 7 }).satFatPct, 7)
+  assert.equal(targetsFor({ ...alex, cholesterolPct: 5 }).satFatPct, 6) // only 6 or 7
+  assert.equal(targetsFor({ ...alex, cholesterolManagement: false, cholesterolPct: 7 }).satFatPct, 10)
   assert.ok(Math.abs(energyPerKg(75.7, 15) - 5800) < 20)
 })
 

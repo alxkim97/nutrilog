@@ -121,7 +121,7 @@ function avgRowHtml(key, value, goal) {
     <div class="bar-row">
       <div class="bar-row-top"><span class="bar-label"><i style="background:${d.color}"></i>${d.label}</span>
         <span class="bar-nums">${key === 'kcal' ? fmtNum(value) : round1(value) + d.unit}${goal.target != null ? ` / ${key === 'kcal' ? fmtNum(goal.target) : round1(goal.target) + d.unit}` : ''}</span></div>
-      <div class="bar"><div style="width:${pct}%;background:${over ? 'var(--ink)' : d.color}"></div></div>
+      <div class="bar"><div style="width:${pct}%;background:${over ? 'var(--over)' : d.color}"></div></div>
     </div>`
 }
 

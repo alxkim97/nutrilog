@@ -1529,195 +1529,97 @@ function drawTrendLine(kcals,maxKcal){
   }
 }
 
-async function renderStreaks(){
-  const _sm=savedSettings().streakMacros||{};
-  const showProtein=_sm.protein??true;
-  const showFiber=_sm.fiber??true;
-  const showCarbs=_sm.carbs??false;
-  const showFat=_sm.fat??false;
-
-  const macros=[
-    {key:'protein',label:'Protein Streak',col:'var(--mp)',show:showProtein,tgtKey:'protein',icon:'🥩'},
-    {key:'carbs',  label:'Carbs Streak',  col:'var(--mc)',show:showCarbs,  tgtKey:'carbs',  icon:'🍞'},
-    {key:'fat',    label:'Fat Streak',    col:'var(--mf)',show:showFat,    tgtKey:'fat',    icon:'🥑'},
-    {key:'fiber',  label:'Fiber Streak',  col:'var(--mfi)',show:showFiber, tgtKey:'fiber',  icon:'🌾'},
-  ];
-
-  // Merge today into histIdx for streak calc
+/* Streaks + weight (v3, Phase 5, mockup approved 2026-12-06). One "Streaks"
+   card: per macro the last 14 days as cells (filled = in range), today on the
+   right, and the run of days in a row. Today counts once it is in range; until
+   then the run continues from yesterday (as before). A Weight card sits next
+   to it. The old flame cards, drag-to-reorder and the per-macro show/hide are
+   gone; streakMacros / streakOrder stay saved, untouched. */
+const STREAK_DAYS=14;
+function streakRows(){
   const today=todayStr();
   const liveHist={...histIdx};
   liveHist[today]=meals.length?meals:[];
-
-  // Calculate streaks
-  const results=macros.filter(m=>m.show).map(m=>{
-    const mn=TGT_MIN[m.tgtKey]??TGT[m.tgtKey]??0;
-    const mx=TGT_MAX[m.tgtKey]??null;
-    if(!mn&&!mx)return{...m,streak:0,noTarget:true};
+  const days=[];
+  for(let i=STREAK_DAYS-1;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    days.push(d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()));
+  }
+  return [
+    {key:'protein',label:'Protein',col:'var(--protein)'},
+    {key:'carbs',  label:'Carbs',  col:'var(--carbs)'},
+    {key:'fat',    label:'Fat',    col:'var(--fat)'},
+    {key:'fiber',  label:'Fibre',  col:'var(--fibre)'},
+  ].map(m=>{
+    const mn=TGT_MIN[m.key]??TGT[m.key]??0;
+    const mx=TGT_MAX[m.key]??null;
+    const hitOn=ds=>{
+      const list=liveHist[ds]||[];
+      if(!list.length)return false;
+      const v=totals(list)[m.key]||0;
+      return v>=mn&&(mx===null||v<=mx);
+    };
+    const hits=days.map(hitOn);
+    // run of days in a row, as before: up to 90 days back, today only if hit
     let streak=0;
     for(let i=0;i<90;i++){
       const d=new Date(); d.setDate(d.getDate()-i);
       const ds=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
-      const dayMeals=liveHist[ds]||[];
-      if(!dayMeals.length&&i>0)break;
-      const val=totals(dayMeals)[m.key]||0;
-      const hit=(val>=mn)&&(mx===null||val<=mx);
-      if(hit)streak++;
+      if(hitOn(ds))streak++;
       else if(i>0)break;
     }
-    return{...m,streak};
+    const rule=!mn&&mx===null?'no target':mx===null?`≥${Math.round(mn)}`:`${Math.round(mn)}–${Math.round(mx)}`;
+    return {...m,hits,streak,rule,todayOpen:!hits[hits.length-1]};
   });
+}
 
-  // Apply persisted order; keep streakOrder in sync with shown macros
-  const shownKeys=results.map(r=>r.key);
-  streakOrder=streakOrder.filter(k=>shownKeys.includes(k));
-  shownKeys.forEach(k=>{if(!streakOrder.includes(k))streakOrder.push(k);});
-  results.sort((a,b)=>streakOrder.indexOf(a.key)-streakOrder.indexOf(b.key));
-
-  const showWeight=savedSettings().showWeightWidget??true;
-  const container=document.getElementById('todayWidgets');
-  if(!container)return;
-
-  // Remove old streak widgets, keep weight widget
-  container.querySelectorAll('.streak-widget').forEach(el=>el.remove());
-
-  // Inject streak widgets before weight widget
-  const weightEl=document.getElementById('widget-weight');
-  results.forEach(r=>{
-    const s=r.streak;
-    // Flame tier
-    let flameHtml='';
-    let cardBorder='';
-    if(r.noTarget){
-      flameHtml='<div style="font-size:22px;position:relative;">❓</div>';
-    } else if(s>=30){
-      // LARGE BLUE FLAME
-      cardBorder='box-shadow:0 0 18px rgba(56,182,255,.5);border-color:rgba(56,182,255,.6);';
-      flameHtml=`<div style="position:relative;width:52px;height:56px;flex-shrink:0;">
-        <div style="transform:scaleX(1.35);transform-origin:center center;">
-          <svg viewBox="0 0 36 50" width="52" height="56" style="animation:flame-lg 0.9s ease-in-out infinite;filter:drop-shadow(0 0 10px #38b6ff);">
-            <ellipse cx="18" cy="44" rx="10" ry="5" fill="rgba(56,182,255,.3)"/>
-            <path d="M18 4 C10 14 4 20 6 32 C8 40 14 46 18 46 C22 46 28 40 30 32 C32 20 26 14 18 4Z" fill="url(#blueFlame${r.key})"/>
-            <path d="M18 16 C14 22 12 28 14 35 C15 39 17 42 18 42 C19 42 21 39 22 35 C24 28 22 22 18 16Z" fill="rgba(180,240,255,.8)"/>
-            <defs>
-              <linearGradient id="blueFlame${r.key}" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#38b6ff"/>
-                <stop offset="60%" stop-color="#0077ff"/>
-                <stop offset="100%" stop-color="#003fa3"/>
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
-        <div style="position:absolute;bottom:2px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:#fff;text-shadow:0 0 4px #38b6ff;white-space:nowrap;">${s}🔥</div>
-      </div>`;
-    } else if(s>=15){
-      // LARGER ORANGE FLAME
-      cardBorder='box-shadow:0 0 14px rgba(255,140,0,.4);border-color:rgba(255,140,0,.5);';
-      flameHtml=`<div style="position:relative;width:62px;height:54px;flex-shrink:0;">
-        <div style="transform:scaleX(1.35);transform-origin:center center;">
-          <svg viewBox="0 0 32 46" width="62" height="54" style="animation:flame-md 1s ease-in-out infinite;filter:drop-shadow(0 0 8px #ff8c00);">
-            <ellipse cx="16" cy="41" rx="9" ry="4" fill="rgba(255,100,0,.25)"/>
-            <path d="M16 6 C9 15 5 22 7 32 C9 39 13 43 16 43 C19 43 23 39 25 32 C27 22 23 15 16 6Z" fill="url(#orangeFlame${r.key})"/>
-            <path d="M16 18 C13 24 11 30 13 36 C14 39 15.5 41 16 41 C16.5 41 18 39 19 36 C21 30 19 24 16 18Z" fill="rgba(255,220,100,.7)"/>
-            <defs>
-              <linearGradient id="orangeFlame${r.key}" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#ffcc00"/>
-                <stop offset="45%" stop-color="#ff6600"/>
-                <stop offset="100%" stop-color="#cc2200"/>
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
-        <div style="position:absolute;bottom:1px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:#fff;text-shadow:0 0 4px #ff6600;white-space:nowrap;">${s}🔥</div>
-      </div>`;
-    } else if(s>=10){
-      // SMALL ORANGE-RED FLAME
-      cardBorder='box-shadow:0 0 10px rgba(255,80,0,.3);border-color:rgba(255,80,0,.4);';
-      flameHtml=`<div style="position:relative;width:40px;height:44px;flex-shrink:0;">
-        <div style="transform:scaleX(1.35);transform-origin:center center;">
-          <svg viewBox="0 0 28 40" width="40" height="44" style="animation:flame-sm 1.1s ease-in-out infinite;filter:drop-shadow(0 0 6px #ff5000);">
-            <ellipse cx="14" cy="36" rx="7" ry="3.5" fill="rgba(255,80,0,.2)"/>
-            <path d="M14 8 C8 16 5 22 7 30 C8.5 35 12 38 14 38 C16 38 19.5 35 21 30 C23 22 20 16 14 8Z" fill="url(#redFlame${r.key})"/>
-            <path d="M14 18 C11 23 10 28 12 33 C13 35.5 14 37 14 37 C14 37 15 35.5 16 33 C18 28 17 23 14 18Z" fill="rgba(255,200,80,.65)"/>
-            <defs>
-              <linearGradient id="redFlame${r.key}" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#ffaa00"/>
-                <stop offset="50%" stop-color="#ff4400"/>
-                <stop offset="100%" stop-color="#aa1100"/>
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
-        <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:9px;font-weight:800;color:#fff;text-shadow:0 0 3px #ff4400;white-space:nowrap;">${s}🔥</div>
-      </div>`;
-    } else {
-      // Plain icon, no flame
-      flameHtml=`<div style="font-size:36px;flex-shrink:0;line-height:1;">${s>0?'🔥':'—'}</div>`;
-    }
-
-    const mn=TGT_MIN[r.tgtKey]??TGT[r.tgtKey]??0;
-    const mx=TGT_MAX[r.tgtKey]??null;
-    const rangeHint=mx===null?`≥${mn}g`:`${mn}–${mx}g`;
-    const div=document.createElement('div');
-    div.className='tcard streak-widget';
-    div.dataset.streakKey=r.key;
-    div.draggable=true;
-    div.title='Drag to reorder';
-    div.style.cssText=`padding:12px 18px;display:flex;align-items:center;gap:18px;${cardBorder}`;
-    div.innerHTML=`${flameHtml}<div style="flex:1;min-width:0;">
-      <div style="font-size:10px;color:var(--text3);font-family:var(--fm);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">${r.icon} ${r.label}</div>
-      <div style="font-size:22px;font-weight:700;color:${r.col};line-height:1;letter-spacing:-.3px;margin-bottom:4px;">${r.noTarget?'No target':s+' day'+(s!==1?'s':'')}</div>
-      <div style="font-size:10px;color:var(--text3);font-family:var(--fm);">${rangeHint}</div>
-    </div>`;
-    // Drag-to-reorder handlers
-    div.addEventListener('dragstart',e=>{e.dataTransfer.setData('streakKey',r.key);div.style.opacity='.5';});
-    div.addEventListener('dragend',()=>{div.style.opacity='';document.querySelectorAll('.streak-widget').forEach(c=>c.classList.remove('drag-over'));});
-    div.addEventListener('dragover',e=>{e.preventDefault();div.classList.add('drag-over');});
-    div.addEventListener('dragleave',()=>div.classList.remove('drag-over'));
-    div.addEventListener('drop',e=>{
-      e.preventDefault();
-      div.classList.remove('drag-over');
-      const fromKey=e.dataTransfer.getData('streakKey');
-      const toKey=r.key;
-      if(fromKey===toKey)return;
-      const fi=streakOrder.indexOf(fromKey);
-      const ti=streakOrder.indexOf(toKey);
-      if(fi>=0&&ti>=0){streakOrder.splice(fi,1);streakOrder.splice(ti,0,fromKey);}
-      saveStreakOrder();
-      renderStreaks();
-    });
-    container.insertBefore(div,weightEl);
-  });
-
-  // Update grid columns
-  const totalCols=results.length+(showWeight?1:0);
-  container.style.gridTemplateColumns=`repeat(${Math.max(totalCols,1)},1fr)`;
-  if(weightEl)weightEl.style.display=showWeight?'flex':'none';
+async function renderStreaks(){
+  const box=document.getElementById('todayWidgets');
+  if(!box)return;
+  const rows=streakRows();
+  box.className='dt-streaks';
+  box.removeAttribute('style');
+  const cells=r=>r.hits.map((h,i)=>{
+    const isToday=i===r.hits.length-1;
+    return `<i class="${h?'on':''}${isToday?' today':''}${isToday&&!h?' open':''}" style="${h?`background:${r.col}`:''}"></i>`;
+  }).join('');
+  box.innerHTML=`
+    <section class="ds-card ds-streaks" aria-label="Streaks">
+      <div class="ds-head"><span class="ds-title">Streaks</span><span class="ds-sub">last ${STREAK_DAYS} days · today on the right</span></div>
+      ${rows.map(r=>`
+        <div class="ds-row" title="${r.label}: ${r.hits.filter(Boolean).length} of the last ${STREAK_DAYS} days in range">
+          <div class="ds-name"><i style="background:${r.col}"></i><b>${r.label}</b><span>${r.rule}</span></div>
+          <div class="ds-cells">${cells(r)}</div>
+          <div class="ds-num${r.streak?'':' zero'}"><b>${r.streak}</b> day${r.streak===1?'':'s'}</div>
+        </div>`).join('')}
+    </section>
+    <section class="ds-card ds-weight" id="widget-weight" aria-label="Weight">
+      <div class="ds-title">Weight</div>
+      <div class="ds-wt"><b id="widget-weight-val">—</b><span>kg</span></div>
+      <div class="ds-sub" id="widget-weight-delta">No weigh-ins yet</div>
+      <button type="button" class="ds-log" onclick="openWeightLog()">Log weigh-in</button>
+    </section>`;
+  renderWeightWidget();
 }
 
 async function renderWeightWidget(){
-  const show=savedSettings().showWeightWidget??true;
-  const el=document.getElementById('widget-weight');
-  if(!el)return;
-  el.style.display=show?'flex':'none';
-  if(!show)return;
+  const val=document.getElementById('widget-weight-val');
+  const sub=document.getElementById('widget-weight-delta');
+  if(!val||!sub)return;
   const cks=await loadCheckins();
-  if(!cks.length){
-    document.getElementById('widget-weight-val').textContent='— kg';
-    document.getElementById('widget-weight-delta').textContent='No check-ins yet';
-    return;
-  }
+  const goal=+savedSettings().goalwt||null;
+  const goalTxt=goal?` · goal ${goal} kg`:'';
+  if(!cks.length){ val.textContent='—'; sub.textContent='No weigh-ins yet'+goalTxt; return; }
   const last=cks[cks.length-1];
-  document.getElementById('widget-weight-val').textContent=last.weight+' kg';
+  const fmtD=ds=>new Date(ds).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  val.textContent=(+last.weight).toFixed(1);
+  let txt=fmtD(last.date);
   if(cks.length>=2){
     const prev=cks[cks.length-2];
-    const delta=(last.weight-prev.weight).toFixed(1);
-    const sign=delta>0?'+':'';
-    const col=delta<=0?'var(--green)':'var(--orange)';
-    document.getElementById('widget-weight-delta').innerHTML=`<span style="color:${col}">${sign}${delta} kg</span> from last`;
-  } else {
-    const d=new Date(last.date);
-    document.getElementById('widget-weight-delta').textContent=d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+    const delta=+(last.weight-prev.weight).toFixed(1);
+    txt+=` · ${delta>0?'+':''}${delta} since ${fmtD(prev.date)}`;
   }
+  sub.innerHTML=esc(txt)+(goal?`<br>Goal ${goal} kg`:'');
 }
 
 function applyWidgetSettings(){
@@ -4861,6 +4763,11 @@ async function undoTplHistoryApply(){
 /* ═══ THEME ═══ */
 // v3: light only, one look (dark comes in Phase 5). The Electron menu still sends "theme".
 function toggleTheme(){}
+// Phase 5: charts and inline-styled widgets read the palette when drawn, so
+// redraw the page on show when Settings → Appearance (or the system) flips it.
+window.addEventListener('nutrilog-theme',()=>{
+  try{ render(); const p=document.body.dataset.page; if(p&&p!=='today')showPage(p,null); }catch(e){ console.warn('Theme redraw:',e); }
+});
 
 /* ═══ TOAST ═══ */
 let ttmr;

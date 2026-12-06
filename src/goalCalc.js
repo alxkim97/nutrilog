@@ -51,7 +51,7 @@ export const SOURCES = {
   fat: 'Fat 22.4% of kcal (your current share), range 20–35% (IOM AMDR).',
   carbs: 'Carbs are what is left, range 45–65% of kcal (IOM AMDR).',
   fiber: 'Fibre 14 g per 1,000 kcal (IOM), floor 25 g (EFSA 2010), no maximum.',
-  satFat: 'Sat fat under 6% of kcal with Cholesterol care, 10% without (AHA/ACC 2013).',
+  satFat: 'Sat fat under 6% of kcal with Cholesterol care (AHA/ACC 2013) or 7% if you pick it (NCEP TLC diet); 10% without (WHO, US Dietary Guidelines).',
   addedSugar: 'Added sugar under 36 g a day (AHA 2009, men).',
 }
 
@@ -105,7 +105,7 @@ export function weeklyChange(offset, s = {}) {
 }
 
 // Every target from the rules above. `s` = the settings blob plus draft changes
-// (goalType, maintKcal, cholesterolManagement). Body weight = the saved `weight`.
+// (goalType, maintKcal, cholesterolManagement, cholesterolPct 6|7). Body weight = the saved `weight`.
 export function targetsFor(s = {}) {
   const goalType = goalTypeOf(s)
   const maint = maintenanceOf(s)
@@ -121,7 +121,7 @@ export function targetsFor(s = {}) {
     carbs: { target: Math.round((kcal - protein * 4 - fat * 9) / 4), min: Math.round(kcal * 0.45 / 4), max: Math.round(kcal * 0.65 / 4) },
     fat: { target: fat, min: Math.round(kcal * 0.20 / 9), max: Math.round(kcal * 0.35 / 9) },
     fiber: { target: Math.round(kcal * FIBER_PER_1000 / 1000), min: FIBER_FLOOR, max: null },
-    satFatPct: s.cholesterolManagement ? 6 : 10,
+    satFatPct: s.cholesterolManagement ? (+s.cholesterolPct === 7 ? 7 : 6) : 10,
     addedSugarCap: ADDED_SUGAR_CAP,
   }
 }

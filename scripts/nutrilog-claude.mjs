@@ -406,7 +406,7 @@ const commands = {
     // Keep the targets in step when a goal input changes: v3 engine on a v3 profile,
     // else the kcal target from the old desktop formula.
     const merged = { ...s, ...patch }
-    const V3_INPUTS = ['goalType', 'maintKcal', 'goalwt', 'weight', 'bodyfat', 'cholesterolManagement', 'macroCustomized']
+    const V3_INPUTS = ['goalType', 'maintKcal', 'goalwt', 'weight', 'bodyfat', 'cholesterolManagement', 'cholesterolPct', 'macroCustomized']
     if (merged.goalType && !merged.macroCustomized) {
       if (Object.keys(patch).some(k => V3_INPUTS.includes(k))) {
         for (const [k, val] of Object.entries(targetKeys(targetsFor(merged)))) if (!(k in patch) && s[k] !== val) patch[k] = val
