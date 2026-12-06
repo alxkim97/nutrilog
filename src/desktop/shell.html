@@ -332,48 +332,20 @@
 
   <!-- HISTORY -->
   <div class="page" id="page-history">
-    <div class="sec-hdr">
-      <button class="btn btn-ghost" id="histMultiBtn" onclick="toggleHistMulti()" style="display:none;margin-left:auto">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
-        Select Dates
-      </button>
-    </div>
-    <div class="hist-layout">
-      <div>
-        <div class="cal-card">
-          <div class="cal-hdr">
-            <button class="cal-nav" onclick="calMove(-1)">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-            </button>
-            <div class="cal-month" id="calMonthLbl"></div>
-            <button class="cal-nav" onclick="calMove(1)">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-            </button>
-          </div>
-          <div class="cal-grid">
-            <div class="cal-dow">
-              <div class="cal-dow-lbl">SUN</div><div class="cal-dow-lbl">MON</div>
-              <div class="cal-dow-lbl">TUE</div><div class="cal-dow-lbl">WED</div>
-              <div class="cal-dow-lbl">THU</div><div class="cal-dow-lbl">FRI</div>
-              <div class="cal-dow-lbl">SAT</div>
-            </div>
-            <div class="cal-days-grid" id="calDays"></div>
-          </div>
-          <!-- multi-select action bar inside calendar -->
-          <div id="histMultiBar" style="display:none; padding:10px 12px; border-top:1px solid var(--border); display:none; gap:6px; flex-wrap:wrap;">
-            <span id="histSelCount" style="font-size:12px;color:var(--accent);flex:1;font-family:var(--fm)">0 selected</span>
-            <button class="btn btn-ghost" onclick="exportHistSelected()" style="height:28px;font-size:11px;padding:0 10px">Export</button>
-            <button class="btn btn-ghost danger" onclick="deleteHistSelected()" style="height:28px;font-size:11px;padding:0 10px">Delete</button>
-            <button class="btn btn-ghost" onclick="clearHistMulti()" style="height:28px;font-size:11px;padding:0 10px">Clear</button>
+    <!-- Phase 3c: v3 calendar (v3.js renderHistCal) left, the legacy day detail right -->
+    <div class="desk-hist">
+      <div class="dh-side">
+        <div class="v3" id="v3HistCal"></div>
+        <div class="dh-multi">
+          <button class="btn btn-ghost" id="histMultiBtn" onclick="toggleHistMulti()" style="display:none">Select days</button>
+          <div id="histMultiBar" style="display:none">
+            <span id="histSelCount">0 selected</span>
+            <button class="btn btn-ghost danger" onclick="deleteHistSelected()">Delete</button>
+            <button class="btn btn-ghost" onclick="clearHistMulti()">Clear</button>
           </div>
         </div>
       </div>
-      <div class="hist-detail" id="histDetail">
-        <div class="hist-empty">
-          <div class="ei">Select a date</div>
-          <p>Click any highlighted date to view that day's nutrition log</p>
-        </div>
-      </div>
+      <div class="hist-detail" id="histDetail"></div>
     </div>
   </div>
 

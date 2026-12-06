@@ -1093,7 +1093,7 @@ function showPage(name,el){
   document.getElementById('pageTitle').textContent=PAGE_TITLES[name]||name;
   document.body.dataset.page=name;
   if(name==='today'){window.v3RenderToday?.();}
-  if(name==='history'){renderCalendar();}
+  if(name==='history'){if(!selDate)selDate=todayStr();renderCalendar();renderHistDetail(selDate);}
   if(name==='foods'){renderFoodDb();}
   if(name==='analysis'){window.v3RenderTrends?.();renderStatsDashboard();renderAnalysis();markAchievementsViewed();} // renderAnalysis() renders the achievement grid
   if(name==='settings'){window.v3RenderSettings?.();}
@@ -2225,7 +2225,7 @@ function deleteSpecificDate(){
     await sbDeleteDate(d);
     await sbDeleteSession(d);
     toast('Deleted log for '+label,'info');
-    if(selDate===d){selDate=null;document.getElementById('histDetail').innerHTML='<div class="hist-empty"><div class="ei">📅</div><p>Date deleted</p></div>';}
+    if(selDate===d)renderHistDetail(d);
     renderCalendar();
   });
 }
@@ -3303,10 +3303,9 @@ async function indexHistory(){
 function toggleHistMulti(){
   histMultiMode=!histMultiMode;
   histMultiSel.clear();
-  const bar=document.getElementById('histMultiBar');
-  bar.style.display=histMultiMode?'flex':'none';
-  document.getElementById('histMultiBtn').querySelector('svg+svg,text');//just update label
-  document.getElementById('histMultiBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg> '+(histMultiMode?'Cancel':'Select Dates');
+  document.getElementById('histMultiBar').style.display=histMultiMode?'flex':'none';
+  document.getElementById('histMultiBtn').textContent=histMultiMode?'Cancel':'Select days';
+  document.getElementById('histSelCount').textContent='0 selected';
   renderCalendar();
 }
 function clearHistMulti(){histMultiSel.clear();document.getElementById('histSelCount').textContent='0 selected';renderCalendar();}
@@ -3314,14 +3313,6 @@ function toggleHistDate(ds){
   if(histMultiSel.has(ds))histMultiSel.delete(ds);else histMultiSel.add(ds);
   document.getElementById('histSelCount').textContent=histMultiSel.size+' selected';
   renderCalendar();
-}
-function exportHistSelected(){
-  if(!histMultiSel.size){toast('No dates selected','err');return;}
-  const dates=[...histMultiSel].sort();
-  const allEntries=dates.flatMap(ds=>(histIdx[ds]||[]).map(e=>({...e,date:ds})));
-  const data={version:'nutrilog-v1',exportDate:new Date().toISOString(),dates,entries:allEntries};
-  downloadText(JSON.stringify(data,null,2),'nutrilog_history_export.json','application/json');
-  toast(dates.length+' day(s) exported','ok');
 }
 function deleteHistSelected(){
   if(!histMultiSel.size){toast('No dates selected','err');return;}
@@ -3337,55 +3328,28 @@ function deleteHistSelected(){
     }));
     histMultiSel.clear();
     toggleHistMulti();
+    if(selDate)renderHistDetail(selDate);
     renderWeeklySummary();
     toast('Deleted','info');
   });
 }
 
+// The calendar is v3 (Phase 3c, v3.js renderHistCal): five weeks of solid day
+// blocks like the phone, plus search. It reads the day state from here.
+function v3HistState(){
+  const today=todayStr();
+  const days={...histIdx};
+  if(meals.length)days[today]=meals;
+  return {days,selDate,multiMode:histMultiMode,multiSel:histMultiSel};
+}
+function v3HistPick(ds){
+  if(histMultiMode){if(histIdx[ds]?.length)toggleHistDate(ds);return;}
+  pickHistDate(ds);
+}
 function renderCalendar(){
-  document.getElementById('calMonthLbl').textContent=MONTHS[calM]+' '+calY;
-  const grid=document.getElementById('calDays');grid.innerHTML='';
-  const first=new Date(calY,calM,1),last=new Date(calY,calM+1,0);
-  const now=new Date();
-  const padDays=first.getDay();
-  const prevLast=new Date(calY,calM,0).getDate();
-  for(let i=padDays-1;i>=0;i--){const d=div('cal-day dim');d.textContent=prevLast-i;grid.appendChild(d);}
-  for(let day=1;day<=last.getDate();day++){
-    const ds=calY+'-'+pad2(calM+1)+'-'+pad2(day);
-    const isToday=calY===now.getFullYear()&&calM===now.getMonth()&&day===now.getDate();
-    const hasData=!!histIdx[ds];
-    const hasPending=hasData&&histIdx[ds].some(m=>m.pending);
-    const isSel=selDate===ds;
-    const isMultiSel=histMultiSel.has(ds);
-    let cls='cal-day'+(isToday?' today':'')+(hasData?' has-data':'')+(hasPending?' has-pending':'')+(isSel&&!histMultiMode?' selected':'')+(isMultiSel?' multi-sel':'');
-    const d=div(cls);
-    d.textContent=day;
-    if(hasData){
-      const entries=histIdx[ds];
-      const T=totals(entries);
-      // Streak dot: green=kcal+protein hit, orange=partial, red=miss
-      let dotCls='day-dot ';
-      const kcalOk=T.kcal>=TGT.kcal*0.85&&T.kcal<=TGT.kcal*1.1;
-      const protOk=T.protein>=TGT_MIN.protein;
-      if(kcalOk&&protOk) dotCls+='streak-green';
-      else if(kcalOk||protOk) dotCls+='streak-orange';
-      else dotCls+='streak-red';
-      const dot=document.createElement('div');dot.className=dotCls;d.appendChild(dot);
-    }
-    if(hasData||isToday){
-      d.onclick=()=>{
-        if(histMultiMode&&hasData){toggleHistDate(ds);}
-        else{pickHistDate(ds);}
-      };
-    }
-    grid.appendChild(d);
-  }
-  const total=padDays+last.getDate(),rem=(7-total%7)%7;
-  for(let i=1;i<=rem;i++){const d=div('cal-day dim');d.textContent=i;grid.appendChild(d);}
-  // Show multi button if there's any data
+  window.v3RenderHistCal?.();
   document.getElementById('histMultiBtn').style.display=Object.keys(histIdx).length?'':'none';
 }
-function calMove(dir){calM+=dir;if(calM<0){calM=11;calY--;}else if(calM>11){calM=0;calY++;}renderCalendar();}
 function pickHistDate(ds){selDate=ds;renderCalendar();renderHistDetail(ds);}
 function renderHistDetail(ds){
   // Merge today's live meals so history page reflects current session
@@ -3398,13 +3362,6 @@ function renderHistDetail(ds){
   const d=new Date(ds+'T12:00');
   const label=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const isToday=ds===today;
-  const mCards=[
-    {lbl:'Calories',val:Math.round(T.kcal),unit:'kcal',tgt:TGT.kcal,col:'var(--mk)'},
-    {lbl:'Protein',val:f1(T.protein),unit:'g',tgt:TGT.protein,col:'var(--mp)'},
-    {lbl:'Fat',val:f1(T.fat),unit:'g',tgt:TGT.fat,col:'var(--mf)'},
-    {lbl:'Carbs',val:f1(T.carbs),unit:'g',tgt:TGT.carbs,col:'var(--mc)'},
-    {lbl:'Fiber',val:f1(T.fiber),unit:'g',tgt:TGT.fiber,col:'var(--mfi)'},
-  ];
   // Sort entries by time ascending
   const sorted = entries.map((e,i)=>({e,i})).sort((a,b)=>{
     const at=a.e.time||'00:00', bt=b.e.time||'00:00';
@@ -3433,37 +3390,31 @@ function renderHistDetail(ds){
           </button>
         </div></td>
       </tr>`;}).join('')
-    : `<tr><td colspan="10"><div class="empty-row" style="padding:28px"><p>No entries for this date</p></div></td></tr>`;
+    : `<tr><td colspan="10"><div class="empty-row"><p>Nothing logged this day.</p></div></td></tr>`;
 
+  const has=entries.length>0;
   document.getElementById('histDetail').innerHTML=`
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-      <div style="font-family:var(--fb);font-size:15px;font-weight:600;letter-spacing:-.1px;color:var(--text2)">${label}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn btn-ghost" style="height:30px;font-size:12px;padding:0 12px;" onclick="openCopyDay('${ds}')" title="Copy all entries from this day to another date">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
-          Copy to…
-        </button>
-        <button class="btn btn-ghost" style="height:30px;font-size:12px;padding:0 12px;" onclick="saveDayAsTemplate('${ds}')" title="Save this day's meals as a reusable template">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-          Save as Template
-        </button>
-        <button class="btn btn-accent" style="height:30px;font-size:12px;padding:0 12px;" onclick="openHistAdd('${ds}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="12" height="12"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Add Entry
+    <div class="dh-head">
+      <div><h2>${label}</h2><span class="dh-count">${isToday?'Today · ':''}${entries.length} entr${entries.length===1?'y':'ies'}</span></div>
+      <div class="dh-acts">
+        ${has?`<button class="btn btn-ghost" onclick="openCopyDay('${ds}')" title="Copy all entries from this day to another date">Copy to…</button>
+        <button class="btn btn-ghost" onclick="saveDayAsTemplate('${ds}')" title="Save this day's meals as a reusable template">Save as template</button>`:''}
+        <button class="btn btn-accent" onclick="openHistAdd('${ds}')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="13" height="13"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add entry
         </button>
       </div>
     </div>
+    <div class="v3 dh-tots">${has?(window.v3HistTotals?.(entries)||''):''}</div>
+    ${has?dqDayLine(entries):''}
     <div class="day-note-wrap">
-      <div style="display:flex;align-items:center;justify-content:space-between;">
-        <div class="day-note-label">📝 Day Note</div>
-        <div class="day-note-saved" id="notesavedLabel">Saved ✓</div>
+      <div class="dh-note-top">
+        <div class="day-note-label">Day note</div>
+        <div class="day-note-saved" id="notesavedLabel">Saved</div>
       </div>
-      <textarea class="day-note-input" id="dayNoteInput" placeholder="e.g. gym day, cheat day, sick, busy at work…" oninput="saveDayNote('${ds}')">${esc(dayNotes[ds]||'')}</textarea>
+      <textarea class="day-note-input" id="dayNoteInput" placeholder="e.g. gym day, sick, busy at work…" oninput="saveDayNote('${ds}')">${esc(dayNotes[ds]||'')}</textarea>
     </div>
-    <div class="hist-cards">${mCards.map(m=>{const pct=Math.round(+m.val/m.tgt*100);const barW=Math.min(pct,100);const subCol=pct>100?m.col:'var(--text3)';return`<div class="hist-card"><div class="hist-card-lbl">${m.lbl}</div><div class="hist-card-val" style="color:${m.col}">${m.val}<span style="font-size:12px;font-weight:400;color:var(--text3)"> ${m.unit}</span></div><div class="hist-card-sub" style="color:${subCol}">${pct}% of target</div><div class="hist-bar-wrap"><div class="hist-bar-fill" style="width:${barW}%;background:${m.col}"></div></div></div>`;}).join('')}</div>
-    ${dqDayLine(entries)}
-    <div class="tcard">
-      <div class="tcard-toolbar"><div class="tcard-title">${entries.length} entries · ${label}${isToday?' (Today)':''}</div></div>
+    <div class="tcard dt-log">
       <table>
         <thead><tr><th class="cat-strip-head"></th><th style="width:58px">Time</th><th>Category</th><th>Food Item</th><th class="nr ck">kcal</th><th class="nr cp">Protein</th><th class="nr cf">Fat</th><th class="nr cc">Carbs</th><th class="nr cfi">Fiber</th><th class="ac"></th></tr></thead>
         <tbody>${rows}</tbody>

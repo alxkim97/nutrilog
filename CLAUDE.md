@@ -1,5 +1,11 @@
 # NutriLog — handoff (updated 2026-12-06)
 
+## Phase 3c desktop History SHIPPED as v2.26.0 on 2026-12-07. Next: 3d Foods
+- Layout (shell.html `#page-history` → `.desk-hist`): left `#v3HistCal` (v3.js `renderHistCal`: search + the phone's 5-week calendar, bigger cells with kcal, ‹ › 5 weeks, "Back to this week", pending days dashed orange, picking a search result jumps the calendar to that day) + Select days bar; right `#histDetail` = legacy `renderHistDetail` restyled (title + count, Copy to… / Save as template / Add entry, phone totals tiles via `window.v3HistTotals`, dq line, Day note, `.dt-log` table with edit/delete).
+- Bridge: legacy `v3HistState()` {days (today = live meals), selDate, multiMode, multiSel}, `v3HistPick(ds)`; `renderCalendar()` just calls `v3RenderHistCal`. Opening History picks today. Every past day is clickable now (empty ones too, to add entries; before only logged days + today).
+- Removed: old month calendar + its CSS (styles.css `.cal-*`, `.day-dot`, `.hist-cards`; they would have hit the phone's `.cal-day`), the macro % cards, multi-select Export (export was dropped in 3a), `calMove`. `calY/calM` lets remain (unused).
+- `views/history.js` now exports `totalsHtml` (phone unchanged). 34/34 tests, build OK. Screenshots checked: light, dark, search, multi-select, 1100 px (stacks), search-result jump.
+
 ## Phase 5 dark mode SHIPPED as v2.25.0 on 2026-12-06. Next: user picks 7% in Settings; 3c History, 3d Foods
 - **theme.js rewritten:** localStorage `nutrilog_appearance` (auto|light|dark, default auto), `<html data-theme>`, `nutrilog-theme` event; old `nutrilog_theme`/variant keys + settings.theme ignored (old default was dark). index.html sets data-theme before first paint. Desktop: legacy-app.js redraws (render + showPage) on `nutrilog-theme`.
 - **tokens.css:** role tokens `--block/--block-2/--block-line` (dark blocks), `--over/--on-over`, `--hero-over`, `--active/--on-active`, `--seg-on/--seg-on-ink`, `--card-line`, `--overlay`, `--p-ink/--c-ink/--f-ink`, `--ok-ink`, `--bar-muted`, `--cat-{b,l,d,s}-{bg,ink}`; dark block under `:root[data-theme="dark"], :root[data-theme="dark"] body` (body re-declares tokens). style.css / v3.css use them. **Never put `:root[data-theme]` selectors in style.css**: on desktop it runs inside `@scope (.v3)` where they can't match; use tokens instead.

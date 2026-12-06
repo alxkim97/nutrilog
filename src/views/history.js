@@ -142,7 +142,7 @@ function calendarHtml(end, byDate, settings, today, page, maxPage) {
     </section>`
 }
 
-function totalsHtml(meals, settings) {
+export function totalsHtml(meals, settings) {
   const t = sumMacros(meals)
   const st = dayState(t.kcal, goalFor(settings, 'kcal'))
   const tile = (label, val, cls = '') => `<div class="tot ${cls}"><span>${label}</span><b>${val}</b></div>`

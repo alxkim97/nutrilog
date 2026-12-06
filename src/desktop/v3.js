@@ -18,6 +18,8 @@ import { maintCardHtml, bindMaintCard, learnedFor } from '../views/trends.js'
 import { goalFor, macroOrder } from '../nutrition.js'
 import { greeting, heroHtml, macroCardHtml, capsHtml } from '../views/today.js'
 import { renderQuickAdd } from '../views/quickAdd.js'
+import { totalsHtml } from '../views/history.js'
+import { icon } from '../icons.js'
 import { goalTypeOf, goalOffset, weeklyChange, weighIns } from '../goalCalc.js'
 import { escapeHtml, fmtNum, todayStr, addDays, sumMacros, toast } from '../helpers.js'
 import { NutriCloud } from './cloudStore.js'
@@ -335,6 +337,124 @@ function renderLogPanel(panel, st) {
   tpl.querySelectorAll('.dt-tpl').forEach(b => { b.onclick = () => window.v3ApplyTemplate?.(b.dataset.id) })
 }
 
+/* ─────────────────────────── History (Phase 3c) ─────────────────────────── */
+// Left: the phone's five-week calendar of solid day blocks (in range purple,
+// under light purple, over navy), bigger, plus search across the whole log.
+// Right: the legacy day detail (edit / delete / add / copy / template / note),
+// restyled; its totals tiles come from the phone (v3HistTotals).
+
+const HSPAN = 35
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+let histPage = 0
+let histQuery = ''
+let followed = null // the open day the calendar last jumped to
+
+const sundayOf = ymd => addDays(ymd, (7 - new Date(ymd + 'T00:00:00').getDay()) % 7)
+const longDate = ymd => new Date(ymd + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+
+function kcalState(kcal, goal) {
+  if (goal.max != null && kcal > goal.max) return 'over'
+  if (goal.min != null && kcal < goal.min) return 'under'
+  return 'in'
+}
+
+function renderHistCal() {
+  const el = document.getElementById('v3HistCal')
+  const st = window.v3HistState?.()
+  if (!el || !st) return
+  const focused = document.activeElement?.id === 'dhSearch'
+  const caret = focused ? document.activeElement.selectionStart : null
+  el.innerHTML = `
+    <div class="search-field">${icon('search', 18)}<input id="dhSearch" type="search" placeholder="Search past meals" value="${escapeHtml(histQuery)}" autocomplete="off" /></div>
+    <div id="dhCalBody"></div>`
+  const input = el.querySelector('#dhSearch')
+  input.oninput = () => { histQuery = input.value; drawHistBody(el, window.v3HistState()) }
+  if (focused) { input.focus(); input.setSelectionRange(caret, caret) }
+  drawHistBody(el, st)
+}
+
+function drawHistBody(el, st) {
+  const body = el.querySelector('#dhCalBody')
+  const q = histQuery.trim().toLowerCase()
+  const dates = Object.keys(st.days).filter(d => st.days[d]?.length).sort()
+  if (q) { body.innerHTML = searchHtml(st, dates, q); bindPicks(body); return }
+  const today = todayStr()
+  const lastEnd = sundayOf(today)
+  const first = dates[0] || today
+  const maxPage = Math.max(0, Math.ceil((Math.round((new Date(lastEnd) - new Date(first)) / 864e5) + 1) / HSPAN) - 1)
+  // a newly opened day (e.g. from a search result) brings its five weeks into view
+  if (st.selDate && st.selDate !== followed && st.selDate <= lastEnd) {
+    histPage = Math.floor(Math.round((new Date(lastEnd) - new Date(st.selDate)) / 864e5) / HSPAN)
+  }
+  followed = st.selDate
+  histPage = Math.min(Math.max(histPage, 0), maxPage)
+  const end = addDays(lastEnd, -histPage * HSPAN)
+  const start = addDays(end, -(HSPAN - 1))
+  const goal = goalFor(settingsNow(), 'kcal')
+  const cells = []
+  for (let i = 0; i < HSPAN; i++) {
+    const date = addDays(start, i)
+    const list = st.days[date]
+    const has = !!list?.length
+    const kcal = has ? sumMacros(list).kcal : 0
+    const cls = [date > today ? 'future' : date === today ? 'today' : !has ? 'empty' : kcalState(kcal, goal)]
+    if (date === st.selDate && !st.multiMode) cls.push('sel')
+    if (st.multiSel.has(date)) cls.push('msel')
+    if (has && list.some(m => m.pending)) cls.push('pend')
+    const day = Number(date.slice(8))
+    const month = day === 1 || i === 0 ? ` <small>${new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { month: 'short' })}</small>` : ''
+    const label = `${longDate(date)}: ${has ? fmtNum(kcal) + ' kcal' : 'nothing logged'}`
+    cells.push(date > today
+      ? `<span class="cal-day ${cls.join(' ')}" aria-hidden="true"><b>${day}${month}</b></span>`
+      : `<button type="button" class="cal-day ${cls.join(' ')}" data-date="${date}" title="${label}" aria-label="${label}"><b>${day}${month}</b>${has ? `<span>${fmtNum(kcal)}</span>` : ''}</button>`)
+  }
+  const range = goal.min != null && goal.max != null ? `${fmtNum(goal.min)}–${fmtNum(goal.max)} kcal` : ''
+  body.innerHTML = `
+    <section class="card cal dh-cal${st.multiMode ? ' multi' : ''}">
+      <div class="month-nav">
+        <button class="icon-btn" id="dhOlder" type="button" ${histPage >= maxPage ? 'disabled' : ''} aria-label="Older weeks" title="Older weeks"><span class="flip">${icon('chevronRight', 18)}</span></button>
+        <div class="month-label">${escapeHtml(`${fmtDate(start)} – ${fmtDate(end)}`)}</div>
+        <button class="icon-btn" id="dhNewer" type="button" ${histPage <= 0 ? 'disabled' : ''} aria-label="Newer weeks" title="Newer weeks">${icon('chevronRight', 18)}</button>
+      </div>
+      <div class="cal-grid cal-wd">${WD.map(d => `<span>${d}</span>`).join('')}</div>
+      <div class="cal-grid">${cells.join('')}</div>
+      <div class="cal-legend">
+        <span><i class="in"></i>In range</span><span><i class="under"></i>Under</span><span><i class="over"></i>Over</span>
+        ${range ? `<span class="muted-sm">${range}</span>` : ''}
+      </div>
+      ${histPage > 0 ? '<button type="button" class="dh-back" id="dhToday">Back to this week</button>' : ''}
+    </section>`
+  const move = d => { histPage += d; drawHistBody(el, window.v3HistState()) }
+  body.querySelector('#dhOlder').onclick = () => move(1)
+  body.querySelector('#dhNewer').onclick = () => move(-1)
+  const back = body.querySelector('#dhToday')
+  if (back) back.onclick = () => { histPage = 0; window.v3HistPick(today) }
+  bindPicks(body)
+}
+
+function bindPicks(body) {
+  body.querySelectorAll('[data-date]').forEach(b => { b.onclick = () => window.v3HistPick?.(b.dataset.date) })
+}
+
+// Searching swaps the calendar for every day with a matching food (newest first).
+function searchHtml(st, dates, q) {
+  const hits = []
+  for (const date of dates.slice().reverse()) {
+    const m = st.days[date].filter(e => e.name?.toLowerCase().includes(q))
+    if (m.length) hits.push({ date, m })
+    if (hits.length >= 120) break
+  }
+  if (!hits.length) return '<div class="card"><div class="empty-state">No meals match your search.</div></div>'
+  return `<div class="dh-results">
+    <div class="muted-sm">${hits.length >= 120 ? 'Latest 120 days' : `${hits.length} day${hits.length === 1 ? '' : 's'}`} with a match</div>
+    ${hits.map(({ date, m }) => `
+      <button type="button" class="dh-hit${date === st.selDate ? ' sel' : ''}" data-date="${date}">
+        <b>${escapeHtml(longDate(date))}</b>
+        <span>${m.slice(0, 3).map(e => escapeHtml(e.name)).join(' · ')}${m.length > 3 ? ` +${m.length - 3}` : ''}</span>
+      </button>`).join('')}
+  </div>`
+}
+
 /* ─────────────────────────── mount ─────────────────────────── */
 
 export function mountV3({ openClaudeLog, banner }) {
@@ -345,6 +465,8 @@ export function mountV3({ openClaudeLog, banner }) {
   window.v3RenderTrends = renderTrendsTop
   window.v3SettingsChanged = refreshVisible
   window.v3AfterCheckin = afterCheckin
+  window.v3RenderHistCal = renderHistCal
+  window.v3HistTotals = entries => totalsHtml(entries, settingsNow())
   window.addEventListener('online', refreshVisible)
   window.addEventListener('offline', refreshVisible)
 }
