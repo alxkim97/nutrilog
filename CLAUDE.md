@@ -1,4 +1,9 @@
-# NutriLog — handoff (updated 2026-12-07, v2.29.0 Foods page live)
+# NutriLog — handoff (updated 2026-12-07, v2.30.0 dialogs restyled)
+
+## v2.30.0 SHIPPED 2026-12-07: legacy desktop dialogs in the v3 look. Next: Phase 4 (Claude activity: one card per session)
+- All `.modal` / `.conf-box` dialogs (food edit, entry add/edit, template editor/apply/picker, recipe, merge, copy day, check-in, weight, shortcuts, confirm) restyled: section "Dialogs" at the end of v3.css (`.dlg-*`, `.tm-*`, `.ta-*`, `.pk-*`, `.ri-*`, `.rb-*`, `.mg-*`, `.ci-moods`, `.sc-*`). Inline styles removed from shell.html and the row renderers in legacy-app.js (ids unchanged). `.btn-co` = red (confirm delete), `.btn-co.btn-ok` = accent. Use `&times;` not ✕ in close buttons (✕ renders as a red emoji glyph).
+- Known old quirk (not fixed): recipe cooked weight auto-fills from the ingredient amounts even when they are pieces.
+
 
 ## Phase 3d desktop Foods SHIPPED as v2.29.0 on 2026-12-07. Next: Phase 4 (Claude activity: one card per session) or restyle the legacy dialogs
 - shell.html `#page-foods` → `.desk-foods`: one bar (tabs Foods/Templates/Recipes with counts, one search box + add button that follow the open tab: `fdTab`, `fdQuery`, `fdSearchInput`, `fdAdd`, `fdCounts` in legacy-app.js). Foods tab = `.df-lib`: type chips with counts, macro filter pills (Clear shows only when one is set), table (click a header to sort: desc → asc → library order; `dbSort`), "Logged" column = times in history (`dbUseMap`, not `_uses`); row click shows the food on the right (`dbPick` by id/name), double-click = edit. Right panel `#dbDetail` (`renderDbDetail`): Thai/English nutrition label (per serving / per 100 g|ml toggle for g/ml foods), times logged, last logged, protein per 100 kcal, P/C/F share bar, Edit / Delete. Per-row edit/delete buttons removed (they're in the panel).

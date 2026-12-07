@@ -2063,8 +2063,8 @@ function catByTime(){
 }
 function openAddModal(){
   editIdx=null; baseServingRef=null;
-  document.getElementById('mealTitle').textContent='Add Meal';
-  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add to Log';
+  document.getElementById('mealTitle').textContent='Add food';
+  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add to today';
   clearForm();
   setCat(catByTime());
   document.getElementById('f-logdate').value=todayStr();
@@ -2490,8 +2490,8 @@ function submitPaste(){
 /* ═══ EDIT / DELETE ═══ */
 function openEdit(i){
   editIdx=i;const m=meals[i];
-  document.getElementById('mealTitle').textContent='Edit Entry';
-  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg> Save Changes';
+  document.getElementById('mealTitle').textContent='Edit entry';
+  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg> Save changes';
   const _aaBtn=document.getElementById('addAnotherBtn');if(_aaBtn)_aaBtn.style.display='none';
   const _llBtn=document.getElementById('logLaterBtn');if(_llBtn)_llBtn.style.display='none';
   setCat(m.cat||'breakfast');
@@ -2643,16 +2643,17 @@ function renderRecipeDraftIngredients(){
   const el=document.getElementById('recipeDraftIngredients');
   if(!el)return;
   if(!_recipeDraftIngredients.length){
-    el.innerHTML='<div style="color:var(--text3);font-size:12px;padding:8px 0;">No ingredients yet</div>';
+    el.innerHTML='<div class="dlg-empty">No ingredients yet. Search the library above, type the amount, then Add.</div>';
     updateRecipeTotals();return;
   }
   el.innerHTML=_recipeDraftIngredients.map((ing,i)=>`
-    <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ing.name)}</div>
-        <div style="font-size:11px;color:var(--text3);">${ing.amount}${ing.unit} · ${ing.kcal} kcal · P${ing.protein}g F${ing.fat}g C${ing.carbs}g</div>
+    <div class="ri-row">
+      <div class="ri-main">
+        <div class="ri-name">${esc(ing.name)}</div>
+        <div class="ri-meta">${ing.amount} ${esc(ing.unit||'')} · <span class="p">P ${ing.protein}</span> <span class="c">C ${ing.carbs}</span> <span class="f">F ${ing.fat}</span></div>
       </div>
-      <button class="btn btn-ghost danger" onclick="removeRecipeIngredient(${i})" style="height:24px;padding:0 8px;font-size:11px;flex-shrink:0;">✕</button>
+      <div class="ri-kcal">${Math.round(ing.kcal)}<span>kcal</span></div>
+      <button class="dlg-x" onclick="removeRecipeIngredient(${i})" title="Remove" aria-label="Remove ${esc(ing.name)}">✕</button>
     </div>`).join('');
   updateRecipeTotals();
 }
@@ -2670,9 +2671,9 @@ function updateRecipeTotals(){
   const hintEl=document.getElementById('recipeBatchHint');
   if(hintEl){
     if(ingTotal>0&&bw!==ingTotal){
-      hintEl.innerHTML=`Ingredients: ${ingTotal}g &nbsp;<a href="#" onclick="event.preventDefault();document.getElementById('recipeBatchWeight').value=${ingTotal};updateRecipeTotals();" style="color:var(--accent);">↑ use</a>`;
+      hintEl.innerHTML=`Ingredients weigh ${ingTotal} g · <button type="button" class="ff-link" onclick="document.getElementById('recipeBatchWeight').value=${ingTotal};updateRecipeTotals();">Use ${ingTotal}</button>`;
     } else {
-      hintEl.innerHTML='Total batch size<br>Leave blank = whole recipe';
+      hintEl.innerHTML='Blank = the whole recipe is one serving';
     }
   }
   const tot=_recipeDraftIngredients.reduce((a,i)=>({
@@ -2681,12 +2682,17 @@ function updateRecipeTotals(){
   }),{kcal:0,protein:0,fat:0,carbs:0,fiber:0});
   const el=document.getElementById('recipeTotals');
   if(!el)return;
-  const base=`Total: ${Math.round(tot.kcal)} kcal · P${tot.protein.toFixed(1)}g F${tot.fat.toFixed(1)}g C${tot.carbs.toFixed(1)}g`;
-  if(bw>0){
-    el.textContent=base+` — Per 100g: ${Math.round(tot.kcal/bw*100)} kcal · P${(tot.protein/bw*100).toFixed(1)}g F${(tot.fat/bw*100).toFixed(1)}g C${(tot.carbs/bw*100).toFixed(1)}g`;
-  } else {
-    el.textContent=base;
-  }
+  const r1=v=>Math.round(v*10)/10;
+  const tiles=(t,k)=>`<div class="dlg-tots">
+      <div class="k"><b>${Math.round(t.kcal*k)}</b><span>kcal</span></div>
+      <div class="p"><b>${r1(t.protein*k)}g</b><span>protein</span></div>
+      <div class="c"><b>${r1(t.carbs*k)}g</b><span>carbs</span></div>
+      <div class="f"><b>${r1(t.fat*k)}g</b><span>fat</span></div>
+      <div class="fi"><b>${r1(t.fiber*k)}g</b><span>fibre</span></div></div>`;
+  if(!_recipeDraftIngredients.length){el.innerHTML='';return;}
+  el.innerHTML=bw>0
+    ? `<div class="rb-tot-h">Per 100 g</div>${tiles(tot,100/bw)}<div class="rb-tot-sub">Whole batch (${bw} g): ${Math.round(tot.kcal)} kcal · P ${r1(tot.protein)} · C ${r1(tot.carbs)} · F ${r1(tot.fat)}</div>`
+    : `<div class="rb-tot-h">Whole recipe</div>${tiles(tot,1)}`;
 }
 /* ── Recipe ingredient autocomplete ── */
 function recipeAcSearch(q){
@@ -3110,8 +3116,8 @@ function deleteDbSelected(){
   });
 }
 
-function openDbAdd(){dbEditIdx=null;document.getElementById('dbTitle').textContent='Add Food Item';document.getElementById('dbSaveBtn').textContent='Save Item';['db-name','db-variant','db-serving','db-unit','db-kcal','db-protein','db-fat','db-carbs','db-fiber'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});const tp=document.getElementById('db-type');if(tp)tp.value='';writeExtras('db',null);document.getElementById('dbOverlay').classList.add('open');setTimeout(()=>document.getElementById('db-name').focus(),80);}
-function openDbEdit(i){dbEditIdx=i;const f=foodLib[i];document.getElementById('dbTitle').textContent='Edit Food Item';document.getElementById('dbSaveBtn').textContent='Update Item';document.getElementById('db-name').value=f.name;const varEl=document.getElementById('db-variant');if(varEl)varEl.value=f.variant||'';const tp=document.getElementById('db-type');if(tp)tp.value=f.type||'';document.getElementById('db-serving').value=f.serving;document.getElementById('db-unit').value=f.unit;document.getElementById('db-kcal').value=f.kcal;document.getElementById('db-protein').value=f.protein;document.getElementById('db-fat').value=f.fat;document.getElementById('db-carbs').value=f.carbs;document.getElementById('db-fiber').value=f.fiber;writeExtras('db',f);document.getElementById('dbOverlay').classList.add('open');setTimeout(()=>document.getElementById('db-name').focus(),80);}
+function openDbAdd(){dbEditIdx=null;document.getElementById('dbTitle').textContent='New food';document.getElementById('dbSaveBtn').textContent='Save food';['db-name','db-variant','db-serving','db-unit','db-kcal','db-protein','db-fat','db-carbs','db-fiber'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});const tp=document.getElementById('db-type');if(tp)tp.value='';writeExtras('db',null);document.getElementById('dbOverlay').classList.add('open');setTimeout(()=>document.getElementById('db-name').focus(),80);}
+function openDbEdit(i){dbEditIdx=i;const f=foodLib[i];document.getElementById('dbTitle').textContent='Edit food';document.getElementById('dbSaveBtn').textContent='Save changes';document.getElementById('db-name').value=f.name;const varEl=document.getElementById('db-variant');if(varEl)varEl.value=f.variant||'';const tp=document.getElementById('db-type');if(tp)tp.value=f.type||'';document.getElementById('db-serving').value=f.serving;document.getElementById('db-unit').value=f.unit;document.getElementById('db-kcal').value=f.kcal;document.getElementById('db-protein').value=f.protein;document.getElementById('db-fat').value=f.fat;document.getElementById('db-carbs').value=f.carbs;document.getElementById('db-fiber').value=f.fiber;writeExtras('db',f);document.getElementById('dbOverlay').classList.add('open');setTimeout(()=>document.getElementById('db-name').focus(),80);}
 function closeDbModal(){document.getElementById('dbOverlay').classList.remove('open');dbEditIdx=null;}
 function submitDb(){
   const name=document.getElementById('db-name').value.trim();
@@ -3146,11 +3152,11 @@ function openMergeFoods(){
   _mergeFoodItems=[...dbMultiSel].map(i=>foodLib[i]).filter(Boolean);
   const choices=document.getElementById('mergeFoodsChoices');
   choices.innerHTML=_mergeFoodItems.map((f,i)=>`
-    <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;">
+    <label class="mg-opt">
       <input type="radio" name="mergeCanonical" value="${i}" ${i===0?'checked':''} onchange="updateMergePreview()">
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(f.name)}</div>
-        <div style="font-size:10px;color:var(--text3);font-family:var(--fm);">${f.serving} ${esc(f.unit)} · ${f.kcal} kcal</div>
+      <div class="mg-main">
+        <div class="mg-name">${esc(f.name)}</div>
+        <div class="mg-meta">${f.serving} ${esc(f.unit)} · ${f.kcal} kcal · logged ${dbUseOf(f).n}×</div>
       </div>
     </label>`).join('');
   document.getElementById('mergeFoodsOverlay').classList.add('open');
@@ -3177,8 +3183,8 @@ function updateMergePreview(){
   const el=document.getElementById('mergeFoodsPreview');
   if(!canonical){el.textContent='';return;}
   el.textContent=count
-    ? `Will relabel ${count} past log ${count===1?'entry':'entries'} across ${dates} day${dates===1?'':'s'} to "${canonical.name}".`
-    : `No past log entries found under the other name${otherNames.size===1?'':'s'} — only the Food Database entries will be merged.`;
+    ? `${count} past ${count===1?'entry':'entries'} on ${dates} day${dates===1?'':'s'} will be renamed to "${canonical.name}".`
+    : `No past entries use the other name${otherNames.size===1?'':'s'}. Only the foods in the library are merged.`;
 }
 async function executeMergeFoods(){
   const sel=document.querySelector('input[name="mergeCanonical"]:checked');
@@ -3578,8 +3584,8 @@ function openHistAdd(ds){
   // Open the normal modal but pre-set the date to ds, wire save to history
   _histEditDs=ds; _histEditIdx=null;
   editIdx=null; baseServingRef=null;
-  document.getElementById('mealTitle').textContent='Add Entry — '+ds;
-  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add to History';
+  document.getElementById('mealTitle').textContent='Add to '+new Date(ds+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add';
   document.getElementById('mealSaveBtn').onclick=()=>submitHistEntry();
   clearForm();
   setCat('breakfast');
@@ -3595,8 +3601,8 @@ function openHistEdit(ds,i){
   if(!e)return;
   _histEditDs=ds; _histEditIdx=i;
   editIdx=null; baseServingRef=null;
-  document.getElementById('mealTitle').textContent='Edit History Entry';
-  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg> Save Changes';
+  document.getElementById('mealTitle').textContent='Edit entry';
+  document.getElementById('mealSaveBtn').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg> Save changes';
   document.getElementById('mealSaveBtn').onclick=()=>submitHistEntry();
   const _aaBtn2=document.getElementById('addAnotherBtn');if(_aaBtn2)_aaBtn2.style.display='none';
   const _llBtn2=document.getElementById('logLaterBtn');if(_llBtn2)_llBtn2.style.display='none';
@@ -3692,7 +3698,7 @@ let _copyDaySrc=null;
 function openCopyDay(srcDs){
   _copyDaySrc=srcDs;
   const lbl=document.getElementById('copyDaySrcLabel');
-  if(lbl)lbl.textContent='Copying '+srcDs+' → select target date';
+  if(lbl)lbl.textContent='Copies every entry from '+new Date(srcDs+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' to the date you pick.';
   const inp=document.getElementById('copyDayTarget');
   if(inp)inp.value=todayStr();
   document.getElementById('copyDayOverlay').classList.add('open');
@@ -4398,11 +4404,7 @@ async function openCheckin(){
   // Setup mood radio interactivity
   document.querySelectorAll('#checkinOverlay input[name="ci-mood"]').forEach(r=>{
     r.addEventListener('change',()=>{
-      document.querySelectorAll('#checkinOverlay label[id^="ci-mood"]').forEach(l=>{
-        l.style.borderColor='var(--border)';l.style.background='var(--bg3)';
-      });
-      const lbl=r.closest('label');
-      if(lbl){lbl.style.borderColor='var(--accent)';lbl.style.background='var(--accent-dim)';}
+      document.querySelectorAll('#checkinOverlay label[id^="ci-mood"]').forEach(l=>l.classList.toggle('on',l===r.closest('label')));
     });
   });
   // Show previous check-in summary if exists
@@ -4413,10 +4415,10 @@ async function openCheckin(){
     const days=Math.floor((new Date()-prevDate)/(1000*60*60*24));
     const _sw=+savedSettings().weight||0;
     const weightChg=prev.weight&&_sw?(_sw-prev.weight).toFixed(1):null;
-    let html=`<strong>Last check-in:</strong> ${days}d ago · ${prev.weight?prev.weight+'kg':'no weight logged'}`;
+    let html=`<strong>Last check-in:</strong> ${days} days ago · ${prev.weight?prev.weight+'kg':'no weight logged'}`;
     if(weightChg&&prev.weight){
       const sign=weightChg>0?'+':'';
-      html+=` · Scale change: <strong style="color:${weightChg<=0?'var(--green)':'var(--orange)'}">${sign}${weightChg}kg</strong>`;
+      html+=` · change since: <strong>${sign}${weightChg} kg</strong>`;
     }
     if(prev.notes)html+=`<br><span style="color:var(--text3)">Note: ${esc(prev.notes)}</span>`;
     prevEl.innerHTML=html;
@@ -4430,7 +4432,7 @@ async function openCheckin(){
   document.getElementById('ci-weight').value='';
   document.getElementById('ci-notes').value='';
   document.querySelectorAll('#checkinOverlay input[name="ci-mood"]').forEach(r=>{r.checked=false;});
-  document.querySelectorAll('#checkinOverlay label[id^="ci-mood"]').forEach(l=>{l.style.borderColor='var(--border)';l.style.background='var(--bg3)';});
+  document.querySelectorAll('#checkinOverlay label[id^="ci-mood"]').forEach(l=>l.classList.remove('on'));
   overlay.classList.add('open');
 }
 function closeCheckin(){
@@ -4600,7 +4602,7 @@ async function saveTplOrder(){
 
 function openTplCreate(){
   _editingTplId=null; _tplDraftMeals=[];
-  document.getElementById('tplModalTitle').textContent='New Template';
+  document.getElementById('tplModalTitle').textContent='New template';
   document.getElementById('tpl-name').value='';
   renderTplDraftMeals();
   document.getElementById('tplOverlay').classList.add('open');
@@ -4611,7 +4613,7 @@ function openTplEdit(id){
   _editingTplId=id;
   const t=mealTemplates[id];
   _tplDraftMeals=t.meals.map(m=>({...m}));
-  document.getElementById('tplModalTitle').textContent='Edit Template';
+  document.getElementById('tplModalTitle').textContent='Edit template';
   document.getElementById('tpl-name').value=t.name;
   renderTplDraftMeals();
   document.getElementById('tplOverlay').classList.add('open');
@@ -4623,28 +4625,24 @@ function renderTplDraftMeals(){
   const list=document.getElementById('tplMealList');
   if(!list)return;
   if(!_tplDraftMeals.length){
-    list.innerHTML=`<div style="text-align:center;padding:20px;color:var(--text3);font-size:12px;">No meals added yet — click "Add Meal from Library" below</div>`;
+    list.innerHTML=`<div class="dlg-empty">No foods yet. Add one from the library below.</div>`;
   } else {
     list.innerHTML=_tplDraftMeals.map((m,i)=>`
-      <div style="display:flex;align-items:center;gap:8px;background:var(--bg3);border-radius:8px;padding:8px 10px;flex-wrap:wrap;">
-        <div style="flex:1;min-width:120px;">
-          <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
-          <div style="font-size:10px;color:var(--text3);">${m.kcal} kcal · ${m.protein}g P</div>
+      <div class="tm-row">
+        <div class="tm-main">
+          <div class="tm-name">${esc(m.name)}</div>
+          <div class="tm-meta" id="tm-meta-${i}">${Math.round(m.kcal)} kcal · P ${m.protein}</div>
         </div>
-        <select onchange="_tplDraftMeals[${i}].cat=this.value"
-          style="background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 6px;font-size:11px;font-family:var(--fb);">
+        <select onchange="_tplDraftMeals[${i}].cat=this.value" aria-label="Meal">
           <option value="breakfast" ${(m.cat||'breakfast')==='breakfast'?'selected':''}>Breakfast</option>
           <option value="lunch"     ${m.cat==='lunch'?'selected':''}>Lunch</option>
           <option value="dinner"    ${m.cat==='dinner'?'selected':''}>Dinner</option>
           <option value="snack"     ${m.cat==='snack'?'selected':''}>Snack</option>
         </select>
-        <input type="time" value="${m.time||'08:00'}" onchange="_tplDraftMeals[${i}].time=this.value"
-          style="background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 6px;font-size:11px;font-family:var(--fb);width:108px;">
-        <input type="number" value="${m.serving}" min="0.1" step="any"
-          style="width:60px;background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 6px;font-size:12px;text-align:right;"
-          oninput="updateTplServing(${i},this.value)" title="Serving">
-        <span style="font-size:11px;color:var(--text3);">${esc(m.unit||'')}</span>
-        <button onclick="removeTplMeal(${i})" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:14px;padding:0 2px;">✕</button>
+        <input type="time" value="${m.time||'08:00'}" onchange="_tplDraftMeals[${i}].time=this.value" aria-label="Time">
+        <div class="tm-amt"><input type="number" value="${m.serving}" min="0.1" step="any"
+          oninput="updateTplServing(${i},this.value)" aria-label="Amount"><span>${esc(m.unit||'')}</span></div>
+        <button class="dlg-x" onclick="removeTplMeal(${i})" title="Remove" aria-label="Remove ${esc(m.name)}">✕</button>
       </div>`).join('');
   }
   updateTplTotals();
@@ -4660,6 +4658,8 @@ function updateTplServing(i,val){
     carbs:Math.round(base.carbs*factor*10)/10,
     fiber:Math.round(base.fiber*factor*10)/10};
   DQ_KEYS.forEach(k=>{if(dqNum(base[k]))_tplDraftMeals[i][k]=Math.round(base[k]*factor*10)/10;});
+  const meta=document.getElementById('tm-meta-'+i);
+  if(meta)meta.textContent=`${Math.round(_tplDraftMeals[i].kcal)} kcal · P ${_tplDraftMeals[i].protein}`;
   updateTplTotals();
 }
 
@@ -4686,12 +4686,14 @@ function renderTplMealPicker(){
   const q=(document.getElementById('tplMealPickSearch').value||'').toLowerCase();
   const list=document.getElementById('tplMealPickList');
   const items=foodLib.filter(f=>!q||f.name.toLowerCase().includes(q));
-  if(!items.length){list.innerHTML='<div style="text-align:center;padding:20px;color:var(--text3);font-size:12px;">No items found</div>';return;}
+  if(!items.length){list.innerHTML='<div class="dlg-empty">No foods match.</div>';return;}
   list.innerHTML=items.map((f,i)=>`
-    <button onclick="addTplMealFromLib(${foodLib.indexOf(f)})" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:8px 12px;text-align:left;cursor:pointer;transition:border-color .15s;font-family:var(--fb);"
-      onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-      <div style="font-size:12px;font-weight:600;color:var(--text);">${esc(f.name)}</div>
-      <div style="font-size:10px;color:var(--text3);">${f.serving} ${esc(f.unit)} · ${f.kcal} kcal · ${f.protein}g P · ${f.fat}g F · ${f.carbs}g C</div>
+    <button class="pk-row" onclick="addTplMealFromLib(${foodLib.indexOf(f)})">
+      <div class="pk-main">
+        <div class="pk-name">${esc(f.name)}</div>
+        <div class="pk-meta">${f.serving} ${esc(f.unit)} · <span class="p">P ${f.protein}</span> <span class="c">C ${f.carbs}</span> <span class="f">F ${f.fat}</span></div>
+      </div>
+      <div class="pk-kcal">${Math.round(f.kcal)}<span>kcal</span></div>
     </button>`).join('');
 }
 
@@ -4742,7 +4744,10 @@ function deleteTpl(id){
 function openTplApply(id){
   _applyingTplId=id;
   const t=mealTemplates[id];
-  document.getElementById('tplApplyTitle').textContent='Apply: '+t.name;
+  document.getElementById('tplApplyTitle').textContent='Apply '+t.name;
+  const _tk=t.meals.reduce((a,m)=>a+(+m.kcal||0),0);
+  const _sub=document.getElementById('tplApplySub');
+  if(_sub)_sub.textContent=`${t.meals.length} food${t.meals.length===1?'':'s'} · ${Math.round(_tk)} kcal`;
   const today=todayStr();
   document.getElementById('tpl-apply-date').value=today;
   document.getElementById('tpl-range-start').value=today;

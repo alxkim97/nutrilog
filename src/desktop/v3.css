@@ -574,3 +574,210 @@ input, select, textarea { font-family: var(--font); }
 .df-empty b { color: var(--ink); font-size: 17px; font-weight: 800; }
 .df-empty .btn { margin-top: 8px; height: 40px; padding: 0 18px; }
 .df-none { grid-column: 1 / -1; color: var(--muted); font-weight: 600; font-size: 14px; padding: 24px 4px; }
+
+/* ───────────── Dialogs (legacy dialogs in the v3 look) ─────────────
+   Food edit, entry add/edit, template editor + apply + picker, recipe,
+   merge, copy day, check-in, weight, shortcuts, confirm. Markup in
+   shell.html, rows drawn in legacy-app.js. */
+.overlay, .conf-overlay { backdrop-filter: blur(6px); }
+.modal, .conf-box { font-family: var(--font); color: var(--ink); animation: dlgIn .18s cubic-bezier(.22,.8,.3,1); }
+@keyframes dlgIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+.modal { width: 560px; max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); padding: 0; }
+.modal.dlg-lg { width: 640px; max-width: calc(100vw - 48px); }
+.modal-hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 24px 6px; border: none; background: var(--card); position: sticky; top: 0; z-index: 3; }
+.modal-title, .conf-title { font-family: var(--font); font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); line-height: 1.2; }
+.modal-x, .modal-close { width: 36px; height: 36px; border-radius: 12px; border: none; background: var(--page); color: var(--muted); font-size: 16px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.modal-x:hover, .modal-close:hover { background: var(--tint); color: var(--accent-ink); }
+.modal-body { padding: 10px 24px 22px; }
+.modal-ftr, .form-acts { display: flex; gap: 10px; justify-content: flex-end; align-items: center; border: none; background: var(--card); }
+.modal-ftr { padding: 14px 24px 22px; position: sticky; bottom: 0; z-index: 3; }
+.form-acts { margin-top: 18px; padding-top: 0; }
+.conf-box { width: 400px; max-width: calc(100vw - 48px); padding: 24px; }
+.conf-box.dlg-sm { width: 360px; }
+.conf-box.dlg-md { width: 480px; }
+.conf-box.dlg-scroll { max-height: calc(100vh - 64px); overflow-y: auto; }
+.conf-box.dlg-col { display: flex; flex-direction: column; max-height: calc(100vh - 64px); }
+.conf-title { margin-bottom: 6px; }
+.conf-body { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+.conf-btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+.conf-btns > :only-child { flex: 0 0 auto; }
+
+/* fields */
+:is(.modal, .conf-box) .ff { margin-bottom: 14px; gap: 7px; }
+:is(.modal, .conf-box) .frow { gap: 12px; margin-bottom: 14px; }
+:is(.modal, .conf-box) .frow:has(> .ff:only-child) { grid-template-columns: 1fr; }
+:is(.modal, .conf-box) .ff label, :is(.modal, .conf-box) .mf-field label { font-family: var(--font); font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; margin: 0; }
+:is(.modal, .conf-box) .opt { font-weight: 500; color: var(--muted); opacity: .75; margin-left: 4px; }
+.ff-split { display: flex !important; justify-content: space-between; align-items: center; }
+.ff-link { border: none; background: none; padding: 0; color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.ff-link:hover { text-decoration: underline; }
+.ff-hint { font-size: 12px; color: var(--muted); line-height: 1.4; }
+:is(.modal, .conf-box) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+  width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1.5px solid transparent;
+  background: var(--page); color: var(--ink); font-family: var(--font); font-size: 14.5px; font-weight: 600; outline: none;
+  box-shadow: none; transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(.modal, .conf-box) textarea { padding: 11px 14px; min-height: 70px; font-weight: 500; line-height: 1.45; }
+:is(.modal, .conf-box) :is(input, select, textarea)::placeholder { color: var(--muted); opacity: .7; font-weight: 500; }
+:is(.modal, .conf-box) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+:is(.modal, .conf-box) input[type=checkbox], :is(.modal, .conf-box) input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer; }
+:is(.modal, .conf-box) input[type=number] { font-variant-numeric: tabular-nums; }
+
+/* meal picker (entry dialog) */
+.cat-toggle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; background: var(--page); border-radius: 14px; margin-bottom: 16px; }
+.cat-btn { height: 38px; border: none; border-radius: 10px; background: none; color: var(--muted); font-family: var(--font); font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.cat-btn:hover { color: var(--ink); background: none; }
+.cat-btn.active.breakfast, .cat-btn.active.lunch, .cat-btn.active.dinner, .cat-btn.active.snack { background: var(--active); color: var(--on-active); border: none; }
+
+/* macro inputs */
+:is(.modal, .conf-box) .macro-grid { gap: 10px; margin-bottom: 14px; }
+:is(.modal, .conf-box) .mf-field { gap: 7px; }
+:is(.modal, .conf-box) .mf-field input { text-align: right; padding: 0 12px; }
+:is(.modal, .conf-box) .mf-field label::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 6px; background: var(--track); vertical-align: 0; }
+:is(.modal, .conf-box) .mf-field.mk label { color: var(--accent-ink); } :is(.modal, .conf-box) .mf-field.mk label::before { background: var(--accent); }
+:is(.modal, .conf-box) .mf-field.mp label { color: var(--p-ink); } :is(.modal, .conf-box) .mf-field.mp label::before { background: var(--protein); }
+:is(.modal, .conf-box) .mf-field.mc label { color: var(--c-ink); } :is(.modal, .conf-box) .mf-field.mc label::before { background: var(--carbs); }
+:is(.modal, .conf-box) .mf-field.mf label { color: var(--f-ink); } :is(.modal, .conf-box) .mf-field.mf label::before { background: var(--fat); }
+:is(.modal, .conf-box) .mf-field.mfi label { color: var(--ok-ink); } :is(.modal, .conf-box) .mf-field.mfi label::before { background: var(--fibre); }
+:is(.modal, .conf-box) .mn-grid .mf-field label::before { display: none; }
+:is(.modal, .conf-box) .mf-field input:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-glow) !important; }
+
+/* folding "more" section */
+:is(.modal, .conf-box) .more-nutrients { border: none; border-radius: 14px; background: var(--page); padding: 0 14px; margin-bottom: 14px; }
+:is(.modal, .conf-box) .more-nutrients summary { padding: 12px 0; font-size: 13.5px; font-weight: 700; color: var(--ink); list-style: none; display: flex; align-items: center; gap: 8px; }
+:is(.modal, .conf-box) .more-nutrients summary::-webkit-details-marker { display: none; }
+:is(.modal, .conf-box) .more-nutrients summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; margin: 0 4px 0 2px; }
+:is(.modal, .conf-box) .more-nutrients[open] summary::before { transform: rotate(45deg); }
+:is(.modal, .conf-box) .more-nutrients[open] summary { border: none; margin-bottom: 4px; }
+:is(.modal, .conf-box) .more-nutrients :is(input:not([type=checkbox]), textarea) { background: var(--card); }
+:is(.modal, .conf-box) .mn-est { font-size: 13px; color: var(--ink); font-weight: 600; gap: 8px; margin: 4px 0 6px; }
+:is(.modal, .conf-box) .mn-hint { font-size: 12px; color: var(--muted); padding-bottom: 14px; }
+:is(.modal, .conf-box) .paste-tog { border-radius: 10px; font-family: var(--font); font-weight: 700; color: var(--accent-ink); }
+:is(.modal, .conf-box) .paste-tog:hover { background: var(--tint); }
+
+/* notes, checkbox rows, empty states */
+.dlg-note, :is(.modal, .conf-box) .recalc-note { background: var(--tint); color: var(--accent-ink); border: none; border-radius: 12px; padding: 10px 14px; font-family: var(--font); font-size: 13px; font-weight: 600; line-height: 1.45; margin-bottom: 14px; }
+:is(.modal, .conf-box) .recalc-note span { color: inherit; font-weight: 800; }
+.dlg-note:empty { display: none; }
+.dlg-check { display: flex !important; align-items: center; gap: 10px; font-size: 13.5px !important; font-weight: 600 !important; color: var(--ink) !important; cursor: pointer; margin: 2px 0 0 !important; }
+.dlg-empty { padding: 18px 14px; border-radius: 14px; background: var(--page); color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; }
+.dlg-big-input { text-align: center; font-size: 24px !important; font-weight: 800 !important; min-height: 56px !important; letter-spacing: -.01em; }
+
+/* buttons */
+.btn-save, .btn-co, .btn-cancel, .btn-cc, .btn-add-another {
+  height: 44px; padding: 0 18px; border-radius: 12px; border: none; font-family: var(--font); font-size: 14px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; flex: 0 0 auto; white-space: nowrap;
+  transition: background .15s ease, filter .15s ease, transform .12s ease;
+}
+.btn-save:active, .btn-co:active, .btn-cancel:active, .btn-cc:active, .btn-add-another:active { transform: scale(.97); }
+.btn-save, .btn-co.btn-ok { background: var(--accent); color: #fff; }
+.btn-save:hover, .btn-co.btn-ok:hover { filter: brightness(1.06); opacity: 1; }
+.btn-co { background: var(--danger); color: #fff; }
+.btn-cancel, .btn-cc { background: var(--page); color: var(--ink); }
+.btn-cancel:hover, .btn-cc:hover { background: var(--tint); color: var(--accent-ink); border: none; }
+.btn-add-another { background: var(--tint); color: var(--accent-ink); margin-right: auto; }
+.btn-add-another:hover { background: var(--tint); filter: brightness(.97); }
+.dlg-x { width: 32px; height: 32px; flex: 0 0 auto; border: none; border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.dlg-x:hover { background: var(--red-dim); color: var(--danger); }
+.dlg-add { width: 100%; height: 44px; border: 1.5px dashed var(--line); border-radius: 12px; background: none; color: var(--accent-ink); font-family: var(--font); font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; margin-top: 8px; }
+.dlg-add svg { width: 15px; height: 15px; }
+.dlg-add:hover { background: var(--tint); border-color: var(--tint); }
+
+/* macro total tiles (template + recipe) */
+.dlg-tots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.dlg-tots > div { background: var(--page); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.dlg-tots b { font-size: 18px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.dlg-tots span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.dlg-tots .k { background: var(--accent); } .dlg-tots .k b, .dlg-tots .k span { color: #fff; } .dlg-tots .k span { opacity: .8; }
+.dlg-tots .p span { color: var(--p-ink); } .dlg-tots .c span { color: var(--c-ink); } .dlg-tots .f span { color: var(--f-ink); } .dlg-tots .fi span { color: var(--ok-ink); }
+:is(.ri-meta, .pk-meta) .p { color: var(--p-ink); } :is(.ri-meta, .pk-meta) .c { color: var(--c-ink); } :is(.ri-meta, .pk-meta) .f { color: var(--f-ink); }
+
+/* template editor rows */
+.tm-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+.tm-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px 112px 104px 32px; gap: 8px; align-items: center; background: var(--page); border-radius: 14px; padding: 8px 8px 8px 14px; }
+.tm-name, .ri-name, .pk-name, .mg-name { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-meta, .ri-meta, .pk-meta, .mg-meta { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.modal .tm-row :is(select, input) { min-height: 36px; padding: 0 10px; font-size: 13px; background: var(--card); border-radius: 10px; }
+.tm-amt { display: flex; align-items: center; gap: 6px; }
+.tm-amt input { text-align: right; }
+.tm-amt span { font-size: 12px; font-weight: 700; color: var(--muted); min-width: 22px; }
+#tplOverlay .modal-body > .ff:nth-child(2) { margin-bottom: 18px; }
+
+/* template apply */
+.ta-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ta-opts .ff { margin-bottom: 0; }
+.ta-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.ta-row { display: flex; align-items: center; gap: 8px; background: var(--page); border-radius: 14px; padding: 8px 8px 8px 16px; min-height: 60px; }
+.ta-lbl { font-size: 14px; font-weight: 800; color: var(--ink); width: 96px; flex: 0 0 auto; }
+.ta-row .btn-co.btn-ok { margin-left: auto; }
+.conf-box .ta-row input[type=date] { flex: 1; min-width: 0; background: var(--card); padding: 0 10px; font-size: 13.5px; }
+.ta-row .btn-cc { background: var(--card); }
+.ta-row .btn-cc:hover { background: var(--tint); }
+.ta-to { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+
+/* food picker */
+#tplMealPickSearch { margin: 8px 0 10px; flex: 0 0 auto; }
+.pk-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; min-height: 0; max-height: 380px; }
+.pk-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: none; border-radius: 12px; background: var(--page); text-align: left; cursor: pointer; font-family: var(--font); color: var(--ink); }
+.pk-row:hover { background: var(--tint); }
+.pk-main, .ri-main, .tm-main, .mg-main { flex: 1; min-width: 0; }
+.pk-kcal, .ri-kcal { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+.pk-kcal span, .ri-kcal span { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
+
+/* recipe */
+.rb-top { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px; }
+.rb-bw .ff-hint { margin-top: -1px; }
+.rb-add { display: flex; gap: 8px; align-items: flex-start; }
+.rb-add .ac-wrap { flex: 1; min-width: 0; }
+.rb-amt { width: 112px; display: flex; flex-direction: column; gap: 3px; }
+.rb-amt input { text-align: right; }
+#recipeIngUnit { font-size: 11.5px; font-weight: 700; color: var(--muted); text-align: right; padding-right: 4px; }
+#recipeIngUnit:empty { display: none; }
+.ri-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 320px; overflow-y: auto; }
+.ri-row { display: flex; align-items: center; gap: 12px; background: var(--page); border-radius: 12px; padding: 8px 8px 8px 14px; }
+.rb-tot-h { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 7px; }
+.rb-tot-sub { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+
+/* autocomplete inside dialogs */
+:is(.modal, .conf-box) .ac-list { background: var(--card); border: none; outline: 1px solid var(--card-line); border-radius: 14px; box-shadow: var(--sh); padding: 4px; margin-top: 4px; }
+:is(.modal, .conf-box) .ac-item { border-radius: 10px; font-family: var(--font); font-size: 13.5px; padding: 8px 10px; border: none; }
+:is(.modal, .conf-box) .ac-item:hover, :is(.modal, .conf-box) .ac-item.focused { background: var(--tint); }
+:is(.modal, .conf-box) .ac-name { font-weight: 700; }
+:is(.modal, .conf-box) .ac-info { font-family: var(--font); color: var(--muted); font-weight: 600; }
+
+/* merge */
+.mg-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; margin-bottom: 12px; }
+.mg-opt { display: flex !important; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--page); cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+.mg-opt:hover { background: var(--tint); }
+.mg-opt:has(input:checked) { background: var(--tint); outline-color: var(--accent); }
+
+/* check-in */
+.ci-moods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--page); border-radius: 14px; }
+.ci-moods label { display: flex !important; align-items: center; justify-content: center; height: 38px; border-radius: 10px; cursor: pointer; color: var(--muted) !important; font-size: 13.5px !important; }
+.ci-moods label input { display: none; }
+.ci-moods label:hover { color: var(--ink) !important; }
+.ci-moods label.on { background: var(--active); color: var(--on-active) !important; }
+#ci-prev-summary { margin: 4px 0 0; }
+#ci-prev-summary span { color: inherit !important; opacity: .8; }
+
+/* shortcuts */
+.sc-list { display: flex; flex-direction: column; margin-top: 10px; }
+.sc-head { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
+.sc-head:first-child { margin-top: 4px; }
+.sc-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.sc-row kbd { background: var(--page); border-radius: 8px; padding: 4px 9px; font-family: var(--font); font-size: 12px; font-weight: 800; color: var(--ink); border: none; }
+
+/* food data-source select had its own legacy rule */
+:is(.modal, .conf-box) select.db-type-sel { font-size: 14.5px; padding: 0 14px; }
+.ff-wide { grid-column: 1 / -1; }
+:is(.modal, .conf-box) .frow > .ff { margin-bottom: 0; }
+.modal-x { font-size: 22px; line-height: 1; }
+.modal-close { font-size: 22px; line-height: 1; }
+.modal.dlg-lg { width: 700px; }
+.tm-row { grid-template-columns: minmax(0, 1fr) 118px 116px 108px 32px; }
+#tplApplyOverlay .conf-box { width: 580px; }
+.ta-lbl { width: 104px; }
+.rb-top { grid-template-columns: minmax(0, 1fr) 200px; }
+.form-acts .btn-save, .form-acts .btn-cancel, .form-acts .btn-add-another { padding: 0 16px; }
+.tm-row { grid-template-columns: minmax(0, 1fr) 108px 134px 104px 32px; }
+:root[data-theme="dark"] :is(.modal, .conf-box) :is(input, select) { color-scheme: dark; }
