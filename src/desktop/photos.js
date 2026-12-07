@@ -7,7 +7,7 @@
 import * as cloud from '../photos.js'
 import { pickPhotos, SOURCE_LABEL, STATUS_LABEL } from '../views/photoInbox.js'
 import { icon } from '../icons.js'
-import { escapeHtml, fmtNum, todayStr, nowTime, dateHeaderLabel, confirmDialog } from '../helpers.js'
+import { escapeHtml, fmtNum, todayStr, nowTime, dateHeaderLabel, confirmDialog, sumMacros } from '../helpers.js'
 import { NutriCloud } from './cloudStore.js'
 
 // Swappable so the dev preview can answer from memory.
@@ -26,6 +26,8 @@ const NAV_SVG = icon('camera', 18)
 let photos = []
 let loaded = false
 let filter = 'all'
+let page = 0
+const PER_PAGE = 12
 let loadErr = ''
 let unsub = null
 let loading = null
@@ -110,6 +112,7 @@ function resubscribe() {
 }
 
 export function openPhotosPage() {
+  page = 0
   window.showPage('photos', document.getElementById('nav-photos'))
   document.getElementById('pageTitle').textContent = 'Photos'
   draw()
@@ -121,8 +124,15 @@ function draw() {
   if (!el) return
   const counts = Object.fromEntries(FILTERS.map(([k]) => [k, k === 'all' ? photos.length : photos.filter(p => p.status === k).length]))
   const shown = filter === 'all' ? photos : photos.filter(p => p.status === filter)
-  const byDay = new Map()
+  const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE))
+  page = Math.min(page, pages - 1)
+  const dayTotal = new Map()
   for (const p of shown) {
+    const day = todayStr(new Date(p.taken_at))
+    dayTotal.set(day, (dayTotal.get(day) || 0) + 1)
+  }
+  const byDay = new Map()
+  for (const p of shown.slice(page * PER_PAGE, (page + 1) * PER_PAGE)) {
     const day = todayStr(new Date(p.taken_at))
     if (!byDay.has(day)) byDay.set(day, [])
     byDay.get(day).push(p)
@@ -144,14 +154,27 @@ function draw() {
     ${loaded && !loadErr && !shown.length ? `<div class="card ph-empty">${icon('camera', 28)}<b>${photos.length ? 'No photos here' : 'No photos'}</b><span>${photos.length ? 'Try another filter.' : 'Snap a meal on the phone (Today → Photo) or add one here; Claude can estimate and log it later.'}</span></div>` : ''}
     ${[...byDay].map(([day, list]) => `
       <section class="ph-day">
-        <h3>${escapeHtml(dateHeaderLabel(day))} <span>${list.length} photo${list.length === 1 ? '' : 's'}</span></h3>
+        <h3>${escapeHtml(dateHeaderLabel(day))} <span>${dayTotal.get(day)} photo${dayTotal.get(day) === 1 ? '' : 's'}</span></h3>
         <div class="ph-grid">${list.map(p => cardHtml(p, ents)).join('')}</div>
-      </section>`).join('')}`
+      </section>`).join('')}
+    ${pages > 1 ? `<nav class="ph-pager" aria-label="Pages">
+      <button type="button" id="phPrev" ${page === 0 ? 'disabled' : ''}>‹ Newer</button>
+      <span>Page ${page + 1} of ${pages}</span>
+      <button type="button" id="phNext" ${page >= pages - 1 ? 'disabled' : ''}>Older ›</button>
+    </nav>` : ''}`
 
-  el.querySelectorAll('.ph-filter button').forEach(b => { b.onclick = () => { filter = b.dataset.f; draw() } })
+  peek.close()
+  const turn = dir => { page += dir; draw(); document.getElementById('main')?.scrollTo(0, 0) }
+  el.querySelector('#phPrev')?.addEventListener('click', () => turn(-1))
+  el.querySelector('#phNext')?.addEventListener('click', () => turn(1))
+  el.querySelectorAll('.ph-filter button').forEach(b => { b.onclick = () => { filter = b.dataset.f; page = 0; draw() } })
   el.querySelector('#phAdd').onclick = () => photoApi.pickPhotos({ id: profileId() }, () => load())
   el.querySelector('#phRetry')?.addEventListener('click', () => { loadErr = ''; loaded = false; draw(); load() })
-  el.querySelectorAll('.ph-card').forEach(c => { c.onclick = () => openViewer(c.dataset.id, shown.map(p => p.id)) })
+  el.querySelectorAll('.ph-card').forEach(c => {
+    c.onclick = () => { peek.close(); openViewer(c.dataset.id, shown.map(p => p.id)) }
+    c.onmouseenter = () => peek.show(c, shown.find(p => p.id === c.dataset.id))
+    c.onmouseleave = () => peek.close()
+  })
 }
 
 function linkedOf(p, ents) {
@@ -175,6 +198,64 @@ function cardHtml(p, ents) {
         <span class="ph-kept">${keptLabel(p)}</span>
       </span>
     </button>`
+}
+
+/* ── hover card: what was logged from the photo, with its totals ── */
+
+// Same look as the template hover card (.tpl-peek); it only shows, a click on
+// the photo still opens the viewer.
+const peek = {
+  el: null,
+  timer: 0,
+  show(anchor, p) {
+    if (!p) return
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.open(anchor, p), 180)
+  },
+  open(anchor, p) {
+    if (!anchor.isConnected || !pageOpen()) return
+    if (!this.el) {
+      this.el = document.createElement('div')
+      this.el.className = 'tpl-peek ph-peek'
+      document.body.appendChild(this.el)
+      document.getElementById('main')?.addEventListener('scroll', () => this.close())
+    }
+    const el = this.el
+    const d = new Date(p.taken_at)
+    const { list, missing } = linkedOf(p, entriesById())
+    const tot = sumMacros(list)
+    const empty = p.status === 'dismissed' ? 'Dismissed, nothing logged from it.' : missing ? '' : 'Nothing logged from it yet.'
+    el.innerHTML = `
+      <div class="tp-name">${escapeHtml(dateHeaderLabel(todayStr(d)))}, ${hm(d)}</div>
+      ${list.length ? `
+        <div class="tp-tots">
+          <span class="k"><b>${fmtNum(tot.kcal)}</b> kcal</span>
+          <span class="p"><b>${Math.round(tot.protein)}</b> P</span>
+          <span class="c"><b>${Math.round(tot.carbs)}</b> C</span>
+          <span class="f"><b>${Math.round(tot.fat)}</b> F</span>
+          <span class="fi"><b>${Math.round(tot.fiber)}</b> Fi</span>
+        </div>
+        <div class="tp-list">${list.map(m => `
+          <div class="tp-row">
+            <span class="tp-cat">${escapeHtml(m.time || '')}</span>
+            <span class="tp-food">${escapeHtml(m.name)}<small>${escapeHtml(`${m.serving ?? ''} ${m.unit || ''}`.trim())}</small></span>
+            <span class="tp-kcal">${fmtNum(m.kcal)}</span>
+          </div>`).join('')}
+        </div>` : ''}
+      ${p.note ? `<div class="php-line">“${escapeHtml(p.note)}”</div>` : ''}
+      ${!list.length && empty ? `<div class="php-line muted">${empty}</div>` : ''}
+      ${missing ? `<div class="php-line muted">${missing} entr${missing === 1 ? 'y' : 'ies'} since deleted</div>` : ''}`
+    el.classList.add('open')
+    // beside the photo (right if it fits), kept inside the window
+    const r = anchor.getBoundingClientRect()
+    const w = el.offsetWidth, h = el.offsetHeight
+    el.style.left = (r.right + 12 + w < innerWidth - 8 ? r.right + 12 : Math.max(8, r.left - w - 12)) + 'px'
+    el.style.top = Math.max(8, Math.min(r.top, innerHeight - h - 8)) + 'px'
+  },
+  close() {
+    clearTimeout(this.timer)
+    this.el?.classList.remove('open')
+  },
 }
 
 /* ── large viewer ── */
@@ -297,6 +378,8 @@ function openViewer(id, order) {
 
 // Profile switch (legacy calls this through the window hook).
 export function photosProfileChanged() {
+  peek.close()
+  page = 0
   photos = []
   loaded = false
   resubscribe()

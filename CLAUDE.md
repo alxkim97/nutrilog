@@ -1,5 +1,8 @@
 # NutriLog — handoff (updated 2026-12-07, photo inbox on desktop built)
 
+## Photos hover/pages + sidebar tweaks BUILT 2026-12-07, SHIPPED as v2.28.0
+- photos.js: 12 per page (‹ Newer · Page N of M · Older ›, resets on filter / reopening), hover card on a photo (`.ph-peek`, reuses `.tpl-peek`: logged foods + totals, or note / "Nothing logged"). v3.css: Settings + Claude activity pushed to the sidebar bottom (`#nav-settings { margin-top: auto }`). Version label reads "vX · Alex Kim" (legacy-app.js, two places). Preview `&many` = 25 photos. 34/34 tests, build OK, screenshots checked.
+
 ## Desktop Photo inbox BUILT 2026-12-07, SHIPPED as v2.27.0. Next after that: 3d Foods
 - New sidebar page **Photos** (after History; pill = photos waiting). `src/desktop/photos.js` (mounted from mount.js `mountPhotosPage`): bar ("N waiting for Claude", All/Waiting/Logged/Dismissed filter, Add photos = the phone's `pickPhotos` upload sheet), cards grouped by day taken (4:3 thumb, status, time + source, note, logged entries + kcal, days kept). Click → large viewer (`.ph-viewer`, image left, panel right): time + note edit (Save enabled when changed), Dismiss/Restore, Delete (confirm), ← → / Esc, each logged entry opens that day in History (`v3HistPick`). Styles `.desk-photos` / `.ph-viewer` at the end of v3.css.
 - Logging food from a photo is NOT on desktop (the phone's log sheet writes rows straight to Supabase, bypassing the desktop store's unsaved edits); the viewer says so.

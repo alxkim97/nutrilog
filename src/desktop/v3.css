@@ -29,6 +29,7 @@ body { font-variant-numeric: tabular-nums; grid-template-columns: var(--sidebar-
   height: 44px; padding: 0 12px; border-radius: 12px; border: none; margin: 0;
   font-size: 14.5px; font-weight: 600; color: #D9D6EA; background: transparent; box-shadow: none;
 }
+#sidebar #nav-settings { margin-top: auto; } /* Settings + Claude activity sit at the bottom */
 #sidebar .nav-item svg { width: 18px; height: 18px; opacity: .85; }
 #sidebar .nav-item:hover { background: var(--block-2); color: #fff; }
 #sidebar .nav-item.active { background: var(--accent); color: #fff; box-shadow: none; }
@@ -422,3 +423,13 @@ input, select, textarea { font-family: var(--font); }
 .ph-viewer .phv-actions .btn.phv-del { color: var(--danger); }
 @media (max-width: 1000px) { .ph-viewer { grid-template-columns: minmax(0, 1fr) 340px; } .ph-viewer .phv-stage { padding: 24px 64px; } }
 .v3-portal .ph-viewer ~ .confirm-overlay, .v3-portal .ph-viewer ~ .toast { z-index: 1310; }
+
+/* Photos: pages + hover card */
+.desk-photos .ph-pager { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.desk-photos .ph-pager span { font-size: 13px; font-weight: 700; color: var(--muted); }
+.desk-photos .ph-pager button { height: 38px; padding: 0 16px; border: none; border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--card-line); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.desk-photos .ph-pager button:disabled { opacity: .4; cursor: default; }
+.ph-peek { pointer-events: none; width: 320px; }
+.ph-peek .tp-tots span { white-space: nowrap; }
+.php-line { font-size: 13px; font-weight: 600; }
+.php-line.muted { color: var(--muted); }

@@ -978,7 +978,7 @@ __onReady(async ()=>{
     window.electronAPI.getVersion().then(v=>{
       _appVersion=v;
       const el=document.getElementById('appVersionLabel');
-      if(el)el.textContent='v'+v;
+      if(el)el.textContent='v'+v+' · Alex Kim';
       const ul=document.getElementById('update-version-label');
       if(ul)ul.textContent='v'+v;
     }).catch(()=>{});
@@ -1014,7 +1014,7 @@ __onReady(async ()=>{
   _activeProfileName=_profiles.find(p=>p.id===_activeProfile)?.name||_activeProfile;
   if(!IS_ELECTRON){
     _appVersion=window.NutriCloud.appVersion;
-    const vl=document.getElementById('appVersionLabel');if(vl)vl.textContent='v'+_appVersion;
+    const vl=document.getElementById('appVersionLabel');if(vl)vl.textContent='v'+_appVersion+' · Alex Kim';
   }
   updateProfileToggle();
   await loadSettings();
@@ -1092,6 +1092,7 @@ function showPage(name,el){
   document.querySelectorAll(`[data-page="${name}"]`).forEach(n=>n.classList.add('active'));
   document.getElementById('pageTitle').textContent=PAGE_TITLES[name]||name;
   document.body.dataset.page=name;
+  document.querySelector('.ph-peek')?.classList.remove('open');
   if(name==='today'){window.v3RenderToday?.();}
   if(name==='history'){if(!selDate)selDate=todayStr();renderCalendar();renderHistDetail(selDate);}
   if(name==='foods'){renderFoodDb();}

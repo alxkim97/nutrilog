@@ -5,7 +5,7 @@
 //   /preview-desktop.html?page=today|history|analysis|foods|settings|claude
 //   + &saved (after the first v3 save) &review (open the review sheet)
 //   + &sources &custom (Settings) &weighin=77.2 (check-in offer)
-//   ?page=photos (+ &empty: no photos, &viewer: open the first one)
+//   ?page=photos (+ &empty: no photos, &viewer: open the first one, &many: 25 photos, for pages)
 import { installFetchStub, params, settings, checkins, history, todayMeals, foodLibrary, profile, today, iso, dayOffset } from './sample.js'
 import { NutriCloud } from '../desktop/cloudStore.js'
 import { mountDesktop } from '../desktop/mount.js'
@@ -80,6 +80,7 @@ let previewPhotos = params.has('empty') ? [] : [
   { id: 'p4', status: 'logged', taken_at: iso(dayOffset(-1), 19, 8), time_source: 'exif', note: 'shared the salad', url: plate(1200, 900, '#2F3A2F', salad), entry_ids: (yesterday?.meals || []).slice(5, 7).map(m => m.id).concat('gone') },
   { id: 'p5', status: 'dismissed', taken_at: iso(dayOffset(-2), 13, 40), time_source: 'manual', note: 'shop receipt', url: plate(900, 1200, '#555', receipt), entry_ids: [] },
 ]
+if (params.has('many')) previewPhotos.push(...Array.from({ length: 20 }, (_, i) => ({ ...previewPhotos[i % 4], id: `m${i}`, taken_at: iso(dayOffset(-2 - Math.floor(i / 4)), 9 + (i % 4) * 3, 0) })))
 previewPhotos.forEach((p, i) => { p.expires_at = iso(dayOffset(7 - i), 12, 0) })
 Object.assign(photoApi, {
   fetchPhotos: async () => clone(previewPhotos).sort((a, b) => b.taken_at.localeCompare(a.taken_at)),
