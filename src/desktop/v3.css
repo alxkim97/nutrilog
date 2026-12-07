@@ -332,7 +332,7 @@ input, select, textarea { font-family: var(--font); }
 .tp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cat kcal" "food kcal"; column-gap: 10px; padding: 7px 0; border-top: 1px solid var(--track); }
 .tp-row:first-child { border-top: none; }
 .tp-cat { grid-area: cat; font-size: 11px; font-weight: 700; color: var(--muted); }
-.tp-cat.breakfast { color: var(--cat-b-ink); } .tp-cat.lunch { color: var(--cat-l-ink); } .tp-cat.dinner { color: var(--cat-d-ink); } .tp-cat.snack { color: var(--cat-s-ink); }
+.tp-cat.breakfast { color: var(--cat-b-ink); } .tp-cat.lunch { color: var(--cat-l-ink); } .tp-cat.dinner { color: var(--cat-d-bg); } /* --cat-d-ink is the text ON the dark badge */ .tp-cat.snack { color: var(--cat-s-ink); }
 .tp-food { grid-area: food; font-size: 13.5px; font-weight: 700; min-width: 0; }
 .tp-food small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
 .tp-kcal { grid-area: kcal; align-self: center; font-size: 14px; font-weight: 800; }
@@ -433,3 +433,144 @@ input, select, textarea { font-family: var(--font); }
 .ph-peek .tp-tots span { white-space: nowrap; }
 .php-line { font-size: 13px; font-weight: 600; }
 .php-line.muted { color: var(--muted); }
+
+/* ── Foods (Phase 3d): tabs + search bar, table + nutrition label, template / recipe cards ── */
+.desk-foods { max-width: 1480px; display: flex; flex-direction: column; gap: 18px; }
+.df-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.df-tabs { display: flex; gap: 4px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); border-radius: 14px; padding: 4px; }
+.df-tabs button { height: 38px; padding: 0 16px; border: none; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.df-tabs button span { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--page); border-radius: 7px; padding: 2px 7px; }
+.df-tabs button:hover:not(.on) { background: var(--page); }
+.df-tabs button.on { background: var(--active); color: var(--on-active); }
+.df-tabs button.on span { background: rgba(255, 255, 255, .2); color: inherit; }
+.df-search { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); border-radius: 14px; color: var(--muted); cursor: text; }
+.df-search:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.df-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); }
+.df-search input::placeholder { color: var(--muted); font-weight: 500; }
+.df-add { height: 46px !important; padding: 0 18px !important; font-size: 14px !important; display: inline-flex; align-items: center; gap: 8px; border-radius: 14px !important; }
+.df-add svg { width: 16px; height: 16px; }
+
+.df-lib { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; align-items: start; }
+.df-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.df-filters { display: flex; flex-direction: column; gap: 10px; }
+.df-types { display: flex; gap: 6px; flex-wrap: wrap; }
+.df-chip { height: 34px; padding: 0 12px; border: none; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.df-chip span { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.df-chip:hover:not(.on):not(:disabled) { background: var(--tint); }
+.df-chip:disabled { opacity: .45; cursor: default; }
+.df-chip.on { background: var(--active); color: var(--on-active); box-shadow: none; }
+.df-chip.on span { color: inherit; opacity: .75; }
+.df-macros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.df-macros label { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px 0 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); border-radius: 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.df-macros input { width: 62px; height: 26px; border: none; border-radius: 7px; background: var(--page); padding: 0 8px; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); outline: none; }
+.df-macros input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.df-macros input::placeholder { color: var(--muted); font-weight: 500; opacity: .7; }
+.df-clear { height: 34px; padding: 0 12px; border: none; border-radius: 10px; background: transparent; color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.df-clear:hover { background: var(--tint); }
+
+.df-table .tcard-title small { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.df-table .tcard-title { margin-right: auto; }
+.df-table thead th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.df-table thead th.sortable:hover { color: var(--ink); }
+.df-table thead th.sorted { color: var(--accent-ink); }
+.df-table thead th i { font-style: normal; display: inline-block; width: 12px; margin-left: 3px; }
+.df-table thead th.nr i { margin: 0 3px 0 0; text-align: right; }
+.df-table .df-name { width: 36%; min-width: 200px; }
+.df-table tbody tr { cursor: pointer; }
+.df-table:has(.bulk-bar.visible) tbody tr.picked:not(.row-selected) { background: none; box-shadow: none; }
+.df-table tbody tr.picked { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
+.df-table td { padding: 9px 10px; }
+.df-table thead th { padding: 8px 10px; }
+.df-table tbody tr:last-child td { border-bottom: none; }
+.df-table .food-name { font-size: 14px; }
+.df-table .sub { margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.df-table td.nr { white-space: nowrap; }
+.df-table td.ck { color: var(--ink); font-weight: 800; }
+.df-table td.cp { color: var(--p-ink); } .df-table td.cc { color: var(--c-ink); } .df-table td.cf { color: var(--f-ink); } .df-table td.cfi { color: var(--ok-ink); }
+.df-table td.df-serv, .df-table td.df-uses { color: var(--muted); }
+.df-table th.chk, .df-table td.chk { width: 34px; padding-right: 0; }
+.df-table input[type=checkbox] { accent-color: var(--accent); cursor: pointer; width: 15px; height: 15px; }
+.df-table .bulk-bar { align-items: center; gap: 8px; padding: 8px 10px 8px 14px; flex-wrap: wrap; }
+.df-table .bulk-count { font-weight: 700; color: var(--accent-ink); margin-right: auto; font-size: 13px; }
+.df-table .bulk-bar .btn { background: var(--card); }
+.df-table .bulk-bar .btn.danger { color: var(--danger); }
+.df-sel { height: 34px; border: none; border-radius: 10px; background: var(--card); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); padding: 0 10px; }
+.df-type { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: var(--page); color: var(--muted); }
+.df-type.t-packaged { background: var(--cat-b-bg); color: var(--cat-b-ink); }
+.df-type.t-whole { background: var(--cat-l-bg); color: var(--cat-l-ink); }
+.df-type.t-recipe { background: var(--cat-d-bg); color: var(--cat-d-ink); }
+.df-type.t-restaurant { background: var(--cat-s-bg); color: var(--cat-s-ink); }
+
+/* the picked food: a Thai-style nutrition label */
+.df-side { position: sticky; top: 4px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); border-radius: var(--r-lg); padding: 18px; display: flex; flex-direction: column; gap: 14px; max-height: calc(100vh - 110px); overflow-y: auto; scrollbar-width: thin; }
+.dd-empty { color: var(--muted); font-weight: 600; font-size: 14px; padding: 30px 6px; text-align: center; }
+.dd-head h2 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
+.dd-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.dd-tags:empty { display: none; }
+.dd-tags > span:not(.df-type) { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: var(--page); color: var(--muted); }
+.dd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dd-stats div { background: var(--page); border-radius: 12px; padding: 9px 10px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dd-stats b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd-stats span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.dd-per { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--page); border-radius: 11px; padding: 3px; }
+.dd-per button { height: 30px; border: none; border-radius: 8px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.dd-per button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 8, 30, .1); }
+.nlabel { border: 2px solid var(--ink); border-radius: 4px; padding: 8px 12px 6px; color: var(--ink); font-size: 13px; }
+.nl-title { display: flex; flex-direction: column; text-align: center; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
+.nl-title span { font-size: 16px; font-weight: 800; }
+.nl-title b { font-size: 13px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.nl-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.nl-row span { font-weight: 700; }
+.nl-row i { font-style: normal; font-weight: 600; color: var(--muted); font-size: 12px; }
+.nl-row b { font-weight: 800; white-space: nowrap; }
+.nl-row.ind span { padding-left: 14px; font-weight: 600; }
+.nl-row.none b { color: var(--muted); font-weight: 600; }
+.nl-serv { border-top: none; border-bottom: 6px solid var(--ink); padding: 6px 0; }
+.nl-amt { font-size: 11.5px; font-weight: 700; padding: 5px 0 3px; color: var(--muted); }
+.nl-energy { border-top: 1px solid var(--ink); border-bottom: 3px solid var(--ink); padding: 6px 0; }
+.nl-energy span { font-size: 14px; font-weight: 800; }
+.nl-energy b { font-size: 20px; letter-spacing: -0.01em; }
+.nl-foot { font-size: 11px; font-weight: 600; color: var(--muted); border-top: 2px solid var(--ink); margin-top: 2px; padding-top: 4px; min-height: 4px; }
+.dd-split { display: flex; flex-direction: column; gap: 7px; }
+.dd-bar { display: flex; height: 14px; border-radius: 5px; overflow: hidden; gap: 2px; }
+.dd-bar i { display: block; min-width: 0; }
+.dd-bar .p { background: var(--protein); } .dd-bar .c { background: var(--carbs); } .dd-bar .f { background: var(--fat); }
+.dd-leg { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; font-weight: 700; align-items: baseline; }
+.dd-leg .p { color: var(--p-ink); } .dd-leg .c { color: var(--c-ink); } .dd-leg .f { color: var(--f-ink); }
+.dd-leg small { color: var(--muted); font-weight: 600; font-size: 11.5px; }
+.dd-acts { display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; }
+.dd-acts .btn { height: 40px; font-size: 13.5px; justify-content: center; }
+.dd-acts .btn-ghost { border: none; background: var(--page); }
+.dd-acts .btn-ghost.danger { color: var(--danger); }
+.dd-acts .btn-ghost.danger:hover { background: var(--red-dim); }
+@media (max-width: 1180px) {
+  .df-lib { grid-template-columns: minmax(0, 1fr); }
+  .df-side { position: static; max-height: none; }
+}
+
+/* Templates + Recipes tabs: cards */
+.df-sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.df-sub .btn { height: 36px; font-size: 13px; padding: 0 14px; border: none; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); }
+.df-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; align-items: start; }
+.df-card { background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); border-radius: var(--r-lg); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dc-head { display: flex; flex-direction: column; gap: 2px; }
+.dc-head h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); line-height: 1.25; }
+.dc-head span { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.dc-per { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: -4px; }
+.df-card .tp-list { background: var(--page); border-radius: 12px; padding: 2px 12px; }
+.df-card .tp-row { border-top-color: var(--line); }
+.df-card .dc-ing { grid-template-areas: "food kcal"; }
+.dc-more { font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 0 8px; border-top: 1px solid var(--line); }
+.dc-batch { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.dc-batch b { color: var(--ink); font-weight: 800; }
+.dc-acts { display: flex; gap: 6px; margin-top: 2px; }
+.dc-acts button { height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--page); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.dc-acts button:hover { background: var(--tint); color: var(--accent-ink); }
+.dc-acts .dc-main { flex: 1; background: var(--accent); color: #fff; }
+.dc-acts .dc-main:hover { background: var(--accent); color: #fff; filter: brightness(1.06); }
+.dc-acts .danger { color: var(--danger); }
+.dc-acts .danger:hover { background: var(--red-dim); color: var(--danger); }
+.df-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 24px; text-align: center; color: var(--muted); font-size: 14px; font-weight: 600; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); border-radius: var(--r-lg); }
+.df-empty b { color: var(--ink); font-size: 17px; font-weight: 800; }
+.df-empty .btn { margin-top: 8px; height: 40px; padding: 0 18px; }
+.df-none { grid-column: 1 / -1; color: var(--muted); font-weight: 600; font-size: 14px; padding: 24px 4px; }

@@ -452,108 +452,86 @@
 
   <!-- FOOD DATABASE -->
   <div class="page" id="page-foods">
-    <div class="sec-hdr" style="margin-bottom:0">
-      <span class="pill" id="dbCount">0 items</span>
-    </div>
-    <!-- Tab bar -->
-    <div style="display:flex;gap:2px;margin:14px 0 16px;background:var(--bg3);border-radius:10px;padding:3px;border:1px solid var(--border);">
-      <button id="fdTab-library" onclick="switchFdTab('library')" style="flex:1;height:30px;border:none;border-radius:8px;font-family:var(--fb);font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;background:var(--accent);color:#fff;">📦 Food Library</button>
-      <button id="fdTab-templates" onclick="switchFdTab('templates')" style="flex:1;height:30px;border:none;border-radius:8px;font-family:var(--fb);font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;background:transparent;color:var(--text2);">🍱 Meal Templates</button>
-      <button id="fdTab-recipes" onclick="switchFdTab('recipes')" style="flex:1;height:30px;border:none;border-radius:8px;font-family:var(--fb);font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;background:transparent;color:var(--text2);">🧪 Recipes</button>
-    </div>
-
-    <!-- FOOD LIBRARY TAB -->
-    <div id="fdPanel-library">
-      <!-- Macro filter bar -->
-      <div class="db-macro-filter">
-        <span style="font-size:10px;color:var(--text3);font-family:var(--fm);text-transform:uppercase;letter-spacing:.4px;">Filter:</span>
-        <div class="db-flt-group"><label>Protein ≥</label><input id="dbFltMinProt" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></div>
-        <div class="db-flt-group"><label>Kcal ≤</label><input id="dbFltMaxKcal" type="number" min="0" placeholder="kcal" oninput="renderFoodDbD()"></div>
-        <div class="db-flt-group"><label>Carbs ≤</label><input id="dbFltMaxCarbs" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></div>
-        <div class="db-flt-group"><label>Fat ≤</label><input id="dbFltMaxFat" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></div>
-        <div class="db-flt-group"><label>Fiber ≥</label><input id="dbFltMinFiber" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></div>
-        <button class="btn btn-ghost" onclick="clearDbFilters()" style="height:24px;font-size:10px;padding:0 8px;margin-left:auto;">Clear</button>
+   <div class="desk-foods">
+    <!-- Phase 3d: tabs + search + add on one bar; the search and the add button follow the open tab -->
+    <div class="df-bar">
+      <div class="df-tabs" role="tablist">
+        <button id="fdTab-library" class="on" onclick="switchFdTab('library')">Foods <span id="dbCount">0</span></button>
+        <button id="fdTab-templates" onclick="switchFdTab('templates')">Templates <span id="tplCount">0</span></button>
+        <button id="fdTab-recipes" onclick="switchFdTab('recipes')">Recipes <span id="recCount">0</span></button>
       </div>
-      <div class="db-type-filters">
-        <span style="font-size:10px;color:var(--text3);font-family:var(--fm);text-transform:uppercase;letter-spacing:.4px;margin-right:2px;">Type:</span>
-        <button class="dtf-btn active" id="dtf-all" onclick="setDbTypeFilter('')">All</button>
-        <button class="dtf-btn" id="dtf-packaged" onclick="setDbTypeFilter('packaged')">🏷️ Packaged</button>
-        <button class="dtf-btn" id="dtf-whole" onclick="setDbTypeFilter('whole')">🌿 Whole</button>
-        <button class="dtf-btn" id="dtf-recipe" onclick="setDbTypeFilter('recipe')">🍳 Recipe</button>
-        <button class="dtf-btn" id="dtf-restaurant" onclick="setDbTypeFilter('restaurant')">🍜 Takeout</button>
-        <button class="dtf-btn" id="dtf-untagged" onclick="setDbTypeFilter('untagged')">◌ Untagged</button>
-      </div>
-      <div class="db-toolbar">
-        <input class="db-search" id="dbSearch" type="text" placeholder="Search food items…" oninput="renderFoodDbD()">
-        <button class="btn btn-accent" onclick="openDbAdd()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Add Item
-        </button>
-      </div>
-      <div class="tcard">
-        <div class="tcard-toolbar">
-          <div class="tcard-title">Food Items</div>
-          <button class="btn btn-ghost" id="dbSelBtn" onclick="toggleDbMulti()" style="height:28px;font-size:11px;padding:0 10px">Select</button>
-        </div>
-        <div id="dbBulkBar" class="bulk-bar">
-          <span class="bulk-count" id="dbSelCount">0 selected</span>
-          <select id="dbBulkTypeSelect" class="db-type-sel" style="height:28px;width:auto;font-size:11px;padding:0 8px;border-radius:6px;background:var(--bg3);">
-            <option value="">Set type…</option>
-            <option value="packaged">🏷️ Packaged</option>
-            <option value="whole">🌿 Whole</option>
-            <option value="recipe">🍳 Recipe</option>
-            <option value="restaurant">🍜 Takeout</option>
-            <option value="">◌ Clear type</option>
-          </select>
-          <button class="btn btn-ghost" onclick="bulkSetDbType()" style="height:28px;font-size:11px;padding:0 10px">Apply Type</button>
-          <button class="btn btn-ghost" onclick="openMergeFoods()" title="Merge these into one food — also relabels past log entries so frequency/streak stats aren't split across near-duplicates" style="height:28px;font-size:11px;padding:0 10px">Merge…</button>
-          <button class="btn btn-ghost danger" onclick="deleteDbSelected()" style="height:28px;font-size:11px;padding:0 10px">Delete</button>
-          <button class="btn btn-ghost" onclick="clearDbSel()" style="height:28px;font-size:11px;padding:0 10px">Clear</button>
-        </div>
-        <div class="tcard-scroll">
-        <table>
-          <thead><tr>
-            <th class="chk" id="dbChkHead" style="display:none"><input type="checkbox" id="dbChkAll" onchange="dbSelectAll(this.checked)" style="cursor:pointer;accent-color:var(--accent)"></th>
-            <th style="width:34px">#</th>
-            <th>Food Item</th>
-            <th class="nr">Serving</th>
-            <th>Unit</th>
-            <th class="nr ck">kcal</th>
-            <th class="nr cp">Protein</th>
-            <th class="nr cf">Fat</th>
-            <th class="nr cc">Carbs</th>
-            <th class="nr cfi">Fiber</th>
-            <th class="ac"></th>
-          </tr></thead>
-          <tbody id="dbBody"></tbody>
-        </table>
-        </div>
-      </div>
+      <label class="df-search">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="dbSearch" type="text" placeholder="Search foods" oninput="fdSearchInput()">
+      </label>
+      <button class="btn btn-accent df-add" id="fdAddBtn" onclick="fdAdd()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span id="fdAddLabel">Add food</span>
+      </button>
     </div>
 
-    <!-- MEAL PREP TEMPLATES TAB -->
+    <!-- FOOD LIBRARY TAB: table left, the picked food's label right -->
+    <div id="fdPanel-library" class="df-lib">
+      <div class="df-main">
+        <div class="df-filters">
+          <div class="df-types" id="dbTypeChips"></div>
+          <div class="df-macros">
+            <label>Protein ≥ <input id="dbFltMinProt" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></label>
+            <label>kcal ≤ <input id="dbFltMaxKcal" type="number" min="0" placeholder="kcal" oninput="renderFoodDbD()"></label>
+            <label>Carbs ≤ <input id="dbFltMaxCarbs" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></label>
+            <label>Fat ≤ <input id="dbFltMaxFat" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></label>
+            <label>Fibre ≥ <input id="dbFltMinFiber" type="number" min="0" placeholder="g" oninput="renderFoodDbD()"></label>
+            <button class="df-clear" id="dbFltClear" onclick="clearDbFilters()">Clear</button>
+          </div>
+        </div>
+        <div class="tcard dt-log df-table">
+          <div class="tcard-toolbar">
+            <div class="tcard-title" id="dbTableTitle">Foods</div>
+            <button class="btn btn-ghost" id="dbSelBtn" onclick="toggleDbMulti()">Select</button>
+          </div>
+          <div id="dbBulkBar" class="bulk-bar">
+            <span class="bulk-count" id="dbSelCount">0 selected</span>
+            <select id="dbBulkTypeSelect" class="df-sel">
+              <option value="">Set type…</option>
+              <option value="packaged">Packaged</option>
+              <option value="whole">Whole</option>
+              <option value="recipe">Recipe</option>
+              <option value="restaurant">Takeout</option>
+              <option value="">Clear type</option>
+            </select>
+            <button class="btn btn-ghost" onclick="bulkSetDbType()">Apply type</button>
+            <button class="btn btn-ghost" onclick="openMergeFoods()" title="Merge these into one food: also relabels past log entries so counts aren't split across near-duplicates">Merge…</button>
+            <button class="btn btn-ghost danger" onclick="deleteDbSelected()">Delete</button>
+            <button class="btn btn-ghost" onclick="clearDbSel()">Clear</button>
+          </div>
+          <div class="tcard-scroll">
+          <table>
+            <thead><tr id="dbHead"></tr></thead>
+            <tbody id="dbBody"></tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+      <aside class="df-side" id="dbDetail"></aside>
+    </div>
+
+    <!-- MEAL TEMPLATES TAB -->
     <div id="fdPanel-templates" style="display:none;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-        <div style="font-size:12px;color:var(--text3);">Save groups of meals as reusable templates — apply to today or any date range in one click.</div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-ghost" onclick="undoTplHistoryApply()" style="height:32px;font-size:11px;padding:0 12px;">↩ Undo Last Apply</button>
-          <button class="btn btn-accent" onclick="openTplCreate()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            New Template
-          </button>
-        </div>
+      <div class="df-sub">
+        <span>Groups of foods you log together. Apply one to today or to a range of days.</span>
+        <button class="btn btn-ghost" onclick="undoTplHistoryApply()">↩ Undo last apply</button>
       </div>
-      <div id="tplList"></div>
+      <div id="tplList" class="df-cards"></div>
     </div>
 
     <!-- RECIPES TAB -->
     <div id="fdPanel-recipes" style="display:none;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-        <div style="font-size:12px;color:var(--text3);">Build recipes from food library items. Same ingredients, different amounts — scale per serving when logging.</div>
-        <button class="btn btn-accent" onclick="openRecipeEditor(null)" style="height:32px;font-size:12px;padding:0 14px;">+ New Recipe</button>
+      <div class="df-sub">
+        <span>Built from foods in your library. With a batch weight, log any amount in grams.</span>
       </div>
-      <div id="recipeList"></div>
+      <div id="recipeList" class="df-cards"></div>
     </div>
+   </div>
   </div>
 
   <!-- SETTINGS -->

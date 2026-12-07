@@ -5,6 +5,7 @@
 //   /preview-desktop.html?page=today|history|analysis|foods|settings|claude
 //   + &saved (after the first v3 save) &review (open the review sheet)
 //   + &sources &custom (Settings) &weighin=77.2 (check-in offer)
+//   ?page=foods (+ &fewfoods: only the 11 sample foods, &norecipes)
 //   ?page=photos (+ &empty: no photos, &viewer: open the first one, &many: 25 photos, for pages)
 import { installFetchStub, params, settings, checkins, history, todayMeals, foodLibrary, profile, today, iso, dayOffset } from './sample.js'
 import { NutriCloud } from '../desktop/cloudStore.js'
@@ -16,6 +17,30 @@ installFetchStub()
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
 const days = Object.fromEntries(history.map(d => [d.date, d.meals]))
 days[today] = todayMeals
+// More realistic foods for the Foods page (types, a few with sugar / sat fat filled in).
+const EXTRA_FOODS = [
+  ['Aro Liquid Pasteurized Egg White (2 L)', 'g', 100, 48, 10.9, 0.7, 0.2, 0, 'packaged', { sugar: 0.7, satFat: 0, nEst: true }],
+  ['Sunshine Dairy High Protein Malt Chocolate (340 mL)', 'ml', 340, 190, 25, 17, 2.5, 1, 'packaged', { sugar: 15, addedSugar: 6, satFat: 1.6 }],
+  ['Chicken breast, grilled', 'g', 100, 165, 31, 0, 3.6, 0, 'whole', { satFat: 1 }],
+  ['Salmon fillet, baked', 'g', 120, 250, 27, 0, 15, 0, 'whole', { satFat: 3 }],
+  ['Orange', 'piece', 1, 62, 1.2, 15.4, 0.2, 3.1, 'whole', { sugar: 12, addedSugar: 0 }],
+  ['Brown rice, cooked', 'g', 200, 224, 5.2, 46, 1.8, 3.6, 'whole'],
+  ['Whey protein (1 scoop)', 'scoop', 1, 120, 24, 3, 1.5, 0, 'packaged', { sugar: 2, addedSugar: 1, satFat: 1 }],
+  ['Pad kra pao gai + fried egg', 'plate', 1, 680, 32, 62, 34, 3, 'restaurant', { nEst: true }],
+  ['Khao man gai', 'plate', 1, 600, 28, 70, 22, 1.5, 'restaurant', { nEst: true }],
+  ['Som tam Thai', 'plate', 1, 160, 4, 32, 2, 6, 'restaurant'],
+  ["McDonald's fries, medium", 'serving', 1, 320, 4, 43, 15, 4, 'restaurant', { satFat: 2 }],
+  ['Peanut butter', 'tbsp', 1, 95, 4, 3.5, 8, 1, 'packaged', { satFat: 1.6, sugar: 1.5 }],
+  ['Wholewheat bread', 'slice', 1, 80, 4, 14, 1, 2, 'packaged'],
+  ['Cadbury Dairy Milk Chunks', 'chunks', 1, 24.3, 0.3, 2.7, 1.4, 0.1, 'packaged', { sugar: 2.6, addedSugar: 2.5, satFat: 0.8 }],
+  ['Tofu, firm', 'g', 150, 216, 24, 4, 13, 3, 'whole'],
+  ['Mixed nuts', 'g', 30, 180, 5, 6, 16, 2.5, 'whole', { satFat: 2 }],
+  ['Oat milk', 'ml', 250, 120, 2.5, 16, 5, 2, 'packaged', { sugar: 8, addedSugar: 4 }],
+  ['Pork stir-fry with basil', 'plate', 1, 540, 30, 18, 38, 2, ''],
+  ['Avocado', 'piece', 0.5, 160, 2, 8.5, 14.7, 6.7, 'whole'],
+  ['Jolly Cola', 'pieces', 1, 140, 0, 35, 0, 0, '', { sugar: 35, addedSugar: 35 }],
+]
+
 const store = {
   nutrilog_settings: settings,
   nutrilog_checkins: checkins,
@@ -27,9 +52,30 @@ const store = {
       { name: 'Homemade Muesli Mix', cat: 'breakfast', time: '08:10', serving: 8, unit: 'tbsp', kcal: 256, protein: 6, fat: 8, carbs: 40, fiber: 4 },
       { name: 'Meiji milk, no added sugar', cat: 'breakfast', time: '08:10', serving: 250, unit: 'ml', kcal: 160, protein: 9, fat: 8, carbs: 12, fiber: 0 }] },
   },
-  nutrilog_recipes: {},
-  nutrilog_foodlib: foodLibrary.map((f, i) => ({ id: `f${i}`, ...f })),
+  nutrilog_recipes: params.has('norecipes') ? {} : {
+    r_1: { id: 'r_1', name: 'Chicken Veggie Blend (2.5 /1) - Leg', batchWeight: 2400, ingredients: [
+      { name: 'Chicken leg, skinless (raw)', amount: 1500, unit: 'g', kcal: 2550, protein: 270, fat: 165, carbs: 0, fiber: 0 },
+      { name: 'Broccoli', amount: 300, unit: 'g', kcal: 102, protein: 8.5, fat: 1.1, carbs: 20, fiber: 7.8 },
+      { name: 'Carrot', amount: 250, unit: 'g', kcal: 103, protein: 2.3, fat: 0.6, carbs: 24, fiber: 7 },
+      { name: 'Cabbage', amount: 300, unit: 'g', kcal: 75, protein: 3.8, fat: 0.3, carbs: 17, fiber: 7.5 },
+      { name: 'Garlic', amount: 30, unit: 'g', kcal: 45, protein: 1.9, fat: 0.2, carbs: 10, fiber: 0.6 },
+      { name: 'Rice bran oil', amount: 2, unit: 'tbsp', kcal: 240, protein: 0, fat: 27, carbs: 0, fiber: 0 },
+      { name: 'Fish sauce', amount: 2, unit: 'tbsp', kcal: 12, protein: 1.8, fat: 0, carbs: 1.3, fiber: 0 },
+      { name: 'Black pepper', amount: 1, unit: 'tsp', kcal: 6, protein: 0.2, fat: 0.1, carbs: 1.5, fiber: 0.6 }] },
+    r_2: { id: 'r_2', name: 'Homemade Muesli Mix', batchWeight: 0, ingredients: [
+      { name: 'Aro Muesli', amount: 1000, unit: 'g', kcal: 3680, protein: 96, fat: 64, carbs: 660, fiber: 80 },
+      { name: 'Rice bran oil', amount: 7, unit: 'tbsp', kcal: 840, protein: 0, fat: 95, carbs: 0, fiber: 0 },
+      { name: 'Honey', amount: 7, unit: 'tbsp', kcal: 448, protein: 0.4, fat: 0, carbs: 121, fiber: 0 }] },
+  },
+  nutrilog_foodlib: params.has('fewfoods') ? foodLibrary.slice(0, 11).map((f, i) => ({ id: `f${i}`, ...f })) : [
+    ...foodLibrary.slice(0, 11).map((f, i) => ({ id: `f${i}`, ...f,
+      type: ['recipe', 'packaged', 'whole', 'recipe', 'whole', 'restaurant', 'whole', 'whole', 'packaged', 'whole', 'packaged'][i],
+      ...(i === 1 ? { sugar: 12, addedSugar: 0, satFat: 5.2 } : i === 10 ? { sugar: 13, addedSugar: 11, satFat: 3.5, variant: 'Chocolate cream' } : i === 6 ? { satFat: 4 } : {}) })),
+    ...EXTRA_FOODS.map((f, i) => ({ id: `x${i}`, name: f[0], unit: f[1], serving: f[2], kcal: f[3], protein: f[4], carbs: f[5], fat: f[6], fiber: f[7], type: f[8] || undefined, ...(f[9] || {}) })),
+  ],
 }
+
+
 
 function get(key) {
   switch (key) {

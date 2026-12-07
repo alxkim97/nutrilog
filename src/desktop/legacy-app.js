@@ -911,6 +911,30 @@ let histMultiSel=new Set();
 // food db multi-select  
 let dbMultiMode=false;
 let dbMultiSel=new Set();
+// Foods page (Phase 3d)
+const DB_TYPES=[['','All'],['packaged','Packaged'],['whole','Whole'],['recipe','Recipe'],['restaurant','Takeout'],['untagged','Untagged']];
+const DB_TYPE_LABEL={packaged:'Packaged',whole:'Whole',recipe:'Recipe',restaurant:'Takeout'};
+const DB_COLS=[ // key, label, td class, sort value (null = not sortable)
+  ['name','Food','df-name',f=>f.name.toLowerCase()],
+  ['serving','Serving','nr',null],
+  ['kcal','kcal','nr ck',f=>+f.kcal||0],
+  ['protein','Protein','nr cp',f=>+f.protein||0],
+  ['carbs','Carbs','nr cc',f=>+f.carbs||0],
+  ['fat','Fat','nr cf',f=>+f.fat||0],
+  ['fiber','Fibre','nr cfi',f=>+f.fiber||0],
+  ['uses','Logged','nr',f=>dbUseOf(f).n],
+];
+let dbFilteredCache=[];
+let dbTypeFilter='';
+let _dbRenderTimer;
+let dbSort={key:'',dir:1}; // '' = library order (newest first)
+let dbPick=null;           // id (or name) of the food on the right
+let dbPer100=false;        // label per 100 g/ml instead of per serving
+let _dbUse=null;           // lower-case name → {n, last}, rebuilt on each render
+let fdTab='library';
+const fdQuery={library:'',templates:'',recipes:''};
+const FD_TAB_TEXT={library:['Search foods','Add food'],templates:['Search templates or foods in them','New template'],recipes:['Search recipes or ingredients','New recipe']};
+const FD_CATS=['breakfast','lunch','dinner','snack'];
 // analysis
 let analysisPeriod=7;
 let chartInstances={};
@@ -1095,7 +1119,7 @@ function showPage(name,el){
   document.querySelector('.ph-peek')?.classList.remove('open');
   if(name==='today'){window.v3RenderToday?.();}
   if(name==='history'){if(!selDate)selDate=todayStr();renderCalendar();renderHistDetail(selDate);}
-  if(name==='foods'){renderFoodDb();}
+  if(name==='foods'){switchFdTab(fdTab);}
   if(name==='analysis'){window.v3RenderTrends?.();renderStatsDashboard();renderAnalysis();markAchievementsViewed();} // renderAnalysis() renders the achievement grid
   if(name==='settings'){window.v3RenderSettings?.();}
 }
@@ -2554,28 +2578,40 @@ function saveRecipes(){
 function renderRecipes(){
   const el=document.getElementById('recipeList');
   if(!el)return;
+  if(typeof fdCounts==='function')fdCounts();
   const list=Object.values(_recipes);
   if(!list.length){
-    el.innerHTML='<div style="text-align:center;padding:32px 0;color:var(--text3);font-size:13px;">No recipes yet — create one above</div>';
+    el.innerHTML=fdEmpty('No recipes yet','Build a dish from foods in your library. Give the cooked batch weight to log it by the gram.','New recipe','openRecipeEditor(null)');
     return;
   }
-  el.innerHTML=list.map(r=>{
+  const q=fdQuery.recipes.trim().toLowerCase();
+  const shown=list.filter(r=>!q||r.name.toLowerCase().includes(q)||r.ingredients.some(i=>String(i.name||'').toLowerCase().includes(q)))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+  if(!shown.length){el.innerHTML=`<div class="df-none">No recipes match "${esc(fdQuery.recipes.trim())}"</div>`;return;}
+  el.innerHTML=shown.map(r=>{
     const tot=recipeTotal(r);
     const bw=r.batchWeight||0;
-    const meta=bw>0
-      ?`${r.ingredients.length} ingredients · ${bw}g batch &nbsp;·&nbsp; Per 100g: ${Math.round(tot.kcal/bw*100)} kcal · P${(tot.protein/bw*100).toFixed(1)}g F${(tot.fat/bw*100).toFixed(1)}g C${(tot.carbs/bw*100).toFixed(1)}g`
-      :`${r.ingredients.length} ingredients &nbsp;·&nbsp; ${Math.round(tot.kcal)} kcal · P${tot.protein.toFixed(1)}g F${tot.fat.toFixed(1)}g C${tot.carbs.toFixed(1)}g <span style="font-size:10px;color:var(--text3)">whole recipe</span>`;
-    return `<div class="recipe-row">
-      <div class="recipe-info">
-        <div class="recipe-name">${esc(r.name)}</div>
-        <div class="recipe-meta">${meta}</div>
+    const k=bw>0?100/bw:1;
+    const per={kcal:tot.kcal*k,protein:tot.protein*k,carbs:tot.carbs*k,fat:tot.fat*k,fiber:tot.fiber*k};
+    const MAX=6;
+    return `<article class="df-card">
+      <div class="dc-head"><h3>${esc(r.name)}</h3><span>${r.ingredients.length} ingredient${r.ingredients.length!==1?'s':''}${bw>0?` · ${f1(bw)} g batch`:''}</span></div>
+      <div class="dc-per">${bw>0?'Per 100 g':'Whole recipe'}</div>
+      ${fdTotsHtml(per)}
+      <div class="tp-list">${r.ingredients.slice(0,MAX).map(i=>`
+        <div class="tp-row dc-ing">
+          <span class="tp-food">${esc(i.name)}<small>${esc(`${i.amount??''}${i.unit?(' '+i.unit):''}`.trim())}</small></span>
+          <span class="tp-kcal">${Math.round(+i.kcal||0)}</span>
+        </div>`).join('')}
+        ${r.ingredients.length>MAX?`<div class="dc-more">and ${r.ingredients.length-MAX} more</div>`:''}
       </div>
-      <div style="display:flex;gap:6px;flex-shrink:0;">
-        <button class="btn btn-ghost" onclick="logRecipePrompt('${r.id}')" style="font-size:11px;height:26px;padding:0 10px;">+ Log</button>
-        <button class="btn btn-ghost" onclick="openRecipeEditor('${r.id}')" style="font-size:11px;height:26px;padding:0 10px;">Edit</button>
-        <button class="btn btn-ghost danger" onclick="deleteRecipe('${r.id}')" style="font-size:11px;height:26px;padding:0 8px;">✕</button>
+      ${bw>0?`<div class="dc-batch">Whole batch: <b>${Math.round(tot.kcal).toLocaleString('en-US')} kcal</b> · P ${Math.round(tot.protein)} · C ${Math.round(tot.carbs)} · F ${Math.round(tot.fat)}</div>`:''}
+      <div class="dc-acts">
+        <button class="dc-main" onclick="logRecipePrompt('${r.id}')">Log…</button>
+        <button onclick="openRecipeEditor('${r.id}')">Edit</button>
+        <button class="danger" onclick="deleteRecipe('${r.id}')">Delete</button>
       </div>
-    </div>`;
+    </article>`;
   }).join('');
 }
 
@@ -2874,75 +2910,177 @@ function acKey(e){
 }
 document.addEventListener('click',e=>{if(!e.target.closest('.ac-wrap'))acHide();});
 
-/* ═══ FOOD DATABASE PAGE ═══ */
-const DB_TYPE_EMOJI={packaged:'🏷️',whole:'🌿',recipe:'🍳',restaurant:'🍜'};
-let dbFilteredCache=[];
-let dbTypeFilter='';
-let _dbRenderTimer;
-function renderFoodDbD(){clearTimeout(_dbRenderTimer);_dbRenderTimer=setTimeout(renderFoodDb,150);}
-function setDbTypeFilter(type){
-  dbTypeFilter=type;
-  document.querySelectorAll('.dtf-btn').forEach(b=>b.classList.remove('active'));
-  const btnId='dtf-'+(type||'all');
-  document.getElementById(btnId)?.classList.add('active');
-  renderFoodDb();
+/* ═══ FOOD DATABASE PAGE (Phase 3d look, 2026-12-07) ═══
+   Table on the left (type chips with counts, macro filters, click a header to
+   sort), the picked food's nutrition label on the right. Same data paths as
+   before: openDbEdit / submitDb keep the id, delDb, bulk type, merge. */
+const dbKey=f=>f.id||('n:'+f.name);
+function dbUseMap(){
+  if(_dbUse)return _dbUse;
+  const m=new Map(),today=todayStr();
+  const add=(ds,list)=>{(list||[]).forEach(e=>{const k=String(e.name||'').toLowerCase();const u=m.get(k)||{n:0,last:''};u.n++;if(ds>u.last)u.last=ds;m.set(k,u);});};
+  Object.keys(histIdx).forEach(ds=>{if(ds!==today)add(ds,histIdx[ds]);});
+  add(today,meals);
+  return(_dbUse=m);
 }
+const dbUseOf=f=>dbUseMap().get(String(f.name||'').toLowerCase())||{n:0,last:''};
+function renderFoodDbD(){clearTimeout(_dbRenderTimer);_dbRenderTimer=setTimeout(renderFoodDb,150);}
+function setDbTypeFilter(type){dbTypeFilter=type;renderFoodDb();}
 function clearDbFilters(){
   ['dbFltMinProt','dbFltMaxKcal','dbFltMaxCarbs','dbFltMaxFat','dbFltMinFiber'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   renderFoodDb();
 }
+function setDbSort(key){
+  if(dbSort.key!==key)dbSort={key,dir:key==='name'?1:-1};
+  else if(dbSort.dir===(key==='name'?1:-1))dbSort.dir=-dbSort.dir;
+  else dbSort={key:'',dir:1}; // third click: back to library order
+  renderFoodDb();
+}
+function fdCounts(){
+  const set=(id,n)=>{const el=document.getElementById(id);if(el)el.textContent=n;};
+  set('dbCount',foodLib.length);
+  set('tplCount',Object.keys(mealTemplates||{}).length);
+  set('recCount',Object.keys(_recipes||{}).length);
+}
 function renderFoodDb(){
-  const q=(document.getElementById('dbSearch')?.value||'').toLowerCase();
-  const minProt=parseFloat(document.getElementById('dbFltMinProt')?.value)||0;
-  const maxKcal=parseFloat(document.getElementById('dbFltMaxKcal')?.value)||Infinity;
-  const maxCarbs=parseFloat(document.getElementById('dbFltMaxCarbs')?.value)||Infinity;
-  const maxFat=parseFloat(document.getElementById('dbFltMaxFat')?.value)||Infinity;
-  const minFiber=parseFloat(document.getElementById('dbFltMinFiber')?.value)||0;
-  dbFilteredCache=[];
+  _dbUse=null;
+  fdCounts();
+  const q=fdQuery.library.trim().toLowerCase();
+  const val=id=>document.getElementById(id)?.value||'';
+  const minProt=parseFloat(val('dbFltMinProt'))||0;
+  const maxKcal=parseFloat(val('dbFltMaxKcal'))||Infinity;
+  const maxCarbs=parseFloat(val('dbFltMaxCarbs'))||Infinity;
+  const maxFat=parseFloat(val('dbFltMaxFat'))||Infinity;
+  const minFiber=parseFloat(val('dbFltMinFiber'))||0;
+  const anyMacro=['dbFltMinProt','dbFltMaxKcal','dbFltMaxCarbs','dbFltMaxFat','dbFltMinFiber'].some(id=>val(id)!=='');
+  const clr=document.getElementById('dbFltClear');if(clr)clr.style.display=anyMacro?'':'none';
+  // search + macro filters first; the type chips count what's left
+  const typeN={'':0,untagged:0};
+  const pre=[];
   foodLib.forEach((f,ri)=>{
-    const n=f.name.toLowerCase();
-    if(!n.includes(q))return;
+    f._ri=ri;
+    if(q&&!(f.name.toLowerCase().includes(q)||String(f.variant||'').toLowerCase().includes(q)))return;
     if((+f.protein||0)<minProt)return;
     if((+f.kcal||0)>maxKcal)return;
     if((+f.carbs||0)>maxCarbs)return;
     if((+f.fat||0)>maxFat)return;
     if((+f.fiber||0)<minFiber)return;
-    if(dbTypeFilter==='untagged'&&f.type)return;
-    if(dbTypeFilter&&dbTypeFilter!=='untagged'&&f.type!==dbTypeFilter)return;
-    f._ri=ri;
-    dbFilteredCache.push(f);
+    typeN['']++;
+    const t=DB_TYPE_LABEL[f.type]?f.type:'untagged';
+    typeN[t]=(typeN[t]||0)+1;
+    pre.push(f);
   });
-  document.getElementById('dbCount').textContent=dbFilteredCache.length+' item'+(dbFilteredCache.length!==1?'s':'');
-  const b=document.getElementById('dbBody');
-  if(!dbFilteredCache.length){b.innerHTML='<tr><td colspan="11"><div class="empty-row"><div class="ei">No items found</div></div></td></tr>';return;}
+  dbFilteredCache=pre.filter(f=>!dbTypeFilter||(dbTypeFilter==='untagged'?!DB_TYPE_LABEL[f.type]:f.type===dbTypeFilter));
+  const col=DB_COLS.find(c=>c[0]===dbSort.key);
+  if(col&&col[3]){
+    const v=col[3],d=dbSort.dir;
+    dbFilteredCache.sort((a,b)=>{const x=v(a),y=v(b);return(x<y?-1:x>y?1:0)*d||a._ri-b._ri;});
+  }
+  document.getElementById('dbTypeChips').innerHTML=DB_TYPES.map(([k,l])=>
+    `<button class="df-chip${dbTypeFilter===k?' on':''}${k&&k!=='untagged'?' t-'+k:''}" onclick="setDbTypeFilter('${k}')"${k&&!typeN[k]&&dbTypeFilter!==k?' disabled':''}>${l}<span>${typeN[k]||0}</span></button>`).join('');
+  const n=dbFilteredCache.length;
+  document.getElementById('dbTableTitle').innerHTML=n===foodLib.length?`${n} foods`:`${n} <small>of ${foodLib.length} foods</small>`;
   const showChk=dbMultiMode;
-  document.getElementById('dbChkHead').style.display=showChk?'':'none';
-  b.innerHTML=dbFilteredCache.map((f,i)=>{
+  const allSel=showChk&&n>0&&dbFilteredCache.every(f=>dbMultiSel.has(f._ri));
+  document.getElementById('dbHead').innerHTML=
+    (showChk?`<th class="chk"><input type="checkbox" ${allSel?'checked':''} onchange="dbSelectAll(this.checked)"></th>`:'')+
+    DB_COLS.map(([k,l,c,v])=>{
+      const on=dbSort.key===k;
+      const arrow=on?(dbSort.dir>0?'↑':'↓'):'';
+      return v?`<th class="${c} sortable${on?' sorted':''}" onclick="setDbSort('${k}')">${c.includes('nr')?`<i>${arrow}</i>${l}`:`${l}<i>${arrow}</i>`}</th>`:`<th class="${c}">${l}</th>`;
+    }).join('');
+  const b=document.getElementById('dbBody');
+  if(!n){
+    b.innerHTML=`<tr><td colspan="${DB_COLS.length+1}"><div class="empty-row"><div class="ei">No foods match${q?` "${esc(fdQuery.library.trim())}"`:''}</div></div></td></tr>`;
+    renderDbDetail();return;
+  }
+  const pk=dbPickedFood();
+  b.innerHTML=dbFilteredCache.map(f=>{
     const ri=f._ri;
     const sel=dbMultiSel.has(ri);
-    return `<tr class="${sel?'row-selected':''}">
-      ${showChk?`<td class="chk"><input type="checkbox" ${sel?'checked':''} onchange="dbToggle(${ri},this.checked)" style="cursor:pointer;accent-color:var(--accent)"></td>`:''}
-      <td class="rn">${i+1}</td>
-      <td><div class="food-name">${esc(f.name)}${f.type?`<span class="db-type-badge ${f.type}">${DB_TYPE_EMOJI[f.type]||''} ${f.type}</span>`:''}</div>${f.variant?`<span class="db-variant-tag">${esc(f.variant)}</span>`:''}</td>
-      <td class="nr" style="font-family:var(--fm);font-size:12px">${f.serving}</td>
-      <td style="font-size:12px;color:var(--text2)">${esc(f.unit)}</td>
-      <td class="nr ck">${f.kcal}</td>
-      <td class="nr cp">${f.protein}g</td>
-      <td class="nr cf">${f.fat}g</td>
-      <td class="nr cc">${f.carbs}g</td>
-      <td class="nr cfi">${f.fiber}g</td>
-      <td class="ac"><div class="row-acts">
-        <button class="act-btn" onclick="openDbEdit(${ri})">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        </button>
-        <button class="act-btn del" onclick="delDb(${ri})">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
-        </button>
-      </div></td>
+    const u=dbUseOf(f);
+    const sub=[f.variant?esc(f.variant):'',DB_TYPE_LABEL[f.type]?`<span class="df-type t-${f.type}">${DB_TYPE_LABEL[f.type]}</span>`:''].filter(Boolean).join(' ');
+    return `<tr class="${sel?'row-selected':''}${pk===f?' picked':''}" data-ri="${ri}" onclick="dbRowClick(event,${ri})" ondblclick="if(!dbMultiMode)openDbEdit(${ri})" title="Double-click to edit">
+      ${showChk?`<td class="chk"><input type="checkbox" ${sel?'checked':''} onclick="event.stopPropagation()" onchange="dbToggle(${ri},this.checked)"></td>`:''}
+      <td class="df-name"><div class="food-name">${esc(f.name)}</div>${sub?`<div class="sub">${sub}</div>`:''}</td>
+      <td class="nr df-serv">${f1(f.serving)} ${esc(f.unit||'')}</td>
+      <td class="nr ck">${f1(f.kcal)}</td>
+      <td class="nr cp">${f1(f.protein)}</td>
+      <td class="nr cc">${f1(f.carbs)}</td>
+      <td class="nr cf">${f1(f.fat)}</td>
+      <td class="nr cfi">${f1(f.fiber)}</td>
+      <td class="nr df-uses">${u.n||'–'}</td>
     </tr>`;
   }).join('');
+  renderDbDetail();
+}
+// The food on the right: the one clicked, else the first row shown.
+function dbPickedFood(){
+  const f=dbPick&&foodLib.find(x=>dbKey(x)===dbPick);
+  return f||dbFilteredCache[0]||null;
+}
+function dbRowClick(e,ri){
+  if(dbMultiMode){const on=!dbMultiSel.has(ri);dbToggle(ri,on);renderFoodDb();return;}
+  const f=foodLib[ri];if(!f)return;
+  dbPick=dbKey(f);
+  document.querySelectorAll('#dbBody tr.picked').forEach(tr=>tr.classList.remove('picked'));
+  document.querySelector(`#dbBody tr[data-ri="${ri}"]`)?.classList.add('picked');
+  renderDbDetail();
+}
+function dbSetPer100(on){dbPer100=on;renderDbDetail();}
+const DB_LABEL_ROWS=[ // key, Thai, English, indented
+  ['fat','ไขมันทั้งหมด','Total fat',false],
+  ['satFat','ไขมันอิ่มตัว','Saturated fat',true],
+  ['protein','โปรตีน','Protein',false],
+  ['carbs','คาร์โบไฮเดรตทั้งหมด','Total carbohydrate',false],
+  ['fiber','ใยอาหาร','Dietary fibre',true],
+  ['sugar','น้ำตาล','Sugars',true],
+  ['addedSugar','น้ำตาลที่เติม','Added sugar',true],
+];
+function renderDbDetail(){
+  const el=document.getElementById('dbDetail');if(!el)return;
+  const f=dbPickedFood();
+  if(!f){el.innerHTML=`<div class="dd-empty">Pick a food to see its label.</div>`;return;}
+  const ri=foodLib.indexOf(f);
+  const unit=String(f.unit||'').trim();
+  const by100=/^(g|gr|gram|grams|ml|millilitre|milliliter)s?$/i.test(unit)&&(+f.serving||0)>0;
+  const per=dbPer100&&by100;
+  const k=per?100/(+f.serving):1;
+  const num=v=>dqNum(+v)&&v!==''&&v!=null?f1(+v*k):null;
+  const u=dbUseOf(f);
+  const lastTxt=u.last?(u.last===todayStr()?'today':new Date(u.last+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})):'';
+  const p=(+f.protein||0)*4,c=(+f.carbs||0)*4,fa=(+f.fat||0)*9,tot=p+c+fa;
+  const pct=v=>tot?Math.round(v/tot*100):0;
+  const ppk=(+f.kcal||0)>0?f1((+f.protein||0)/(+f.kcal)*100):null;
+  el.innerHTML=`
+    <div class="dd-head">
+      <h2>${esc(f.name)}</h2>
+      <div class="dd-tags">${f.variant?`<span>${esc(f.variant)}</span>`:''}${DB_TYPE_LABEL[f.type]?`<span class="df-type t-${f.type}">${DB_TYPE_LABEL[f.type]}</span>`:''}${f.nEst?'<span>Estimated values</span>':''}</div>
+    </div>
+    <div class="dd-stats">
+      <div><b>${u.n||0}</b><span>times logged</span></div>
+      <div><b>${lastTxt||'–'}</b><span>last logged</span></div>
+      <div><b>${ppk??'–'}${ppk!=null?' g':''}</b><span>protein / 100 kcal</span></div>
+    </div>
+    ${by100?`<div class="dd-per"><button class="${per?'':'on'}" onclick="dbSetPer100(false)">Per serving</button><button class="${per?'on':''}" onclick="dbSetPer100(true)">Per 100 ${esc(unit.toLowerCase().startsWith('m')?'ml':'g')}</button></div>`:''}
+    <div class="nlabel">
+      <div class="nl-title"><span>ข้อมูลโภชนาการ</span><b>Nutrition information</b></div>
+      <div class="nl-row nl-serv"><span>หนึ่งหน่วยบริโภค <i>Serving size</i></span><b>${per?'100 '+esc(unit):f1(f.serving)+' '+esc(unit)}</b></div>
+      <div class="nl-amt">คุณค่าทางโภชนาการต่อ${per?' 100 '+esc(unit):'หนึ่งหน่วยบริโภค'} · Amount per ${per?'100 '+esc(unit):'serving'}</div>
+      <div class="nl-row nl-energy"><span>พลังงานทั้งหมด <i>Energy</i></span><b>${num(f.kcal)??0} kcal</b></div>
+      ${DB_LABEL_ROWS.map(([key,th,en,ind])=>{const v=num(f[key]);return `<div class="nl-row${ind?' ind':''}${v==null?' none':''}"><span>${th} <i>${en}</i></span><b>${v==null?'–':v+' g'}</b></div>`;}).join('')}
+      <div class="nl-foot">${['sugar','addedSugar','satFat'].some(x=>num(f[x])==null)?'– = not entered':''}</div>
+    </div>
+    ${tot?`<div class="dd-split">
+      <div class="dd-bar"><i class="p" style="width:${pct(p)}%"></i><i class="c" style="width:${pct(c)}%"></i><i class="f" style="width:${100-pct(p)-pct(c)}%"></i></div>
+      <div class="dd-leg"><span class="p">Protein ${pct(p)}%</span><span class="c">Carbs ${pct(c)}%</span><span class="f">Fat ${100-pct(p)-pct(c)}%</span><small>of kcal</small></div>
+    </div>`:''}
+    <div class="dd-acts">
+      <button class="btn btn-accent" onclick="openDbEdit(${ri})">Edit food</button>
+      <button class="btn btn-ghost danger" onclick="delDb(${ri})">Delete</button>
+    </div>`;
 }
 
 function toggleDbMulti(){
@@ -2950,6 +3088,7 @@ function toggleDbMulti(){
   dbMultiSel.clear();
   document.getElementById('dbBulkBar').classList.toggle('visible',dbMultiMode);
   document.getElementById('dbSelBtn').textContent=dbMultiMode?'Cancel':'Select';
+  updateDbSelCount();
   renderFoodDb();
 }
 function clearDbSel(){dbMultiSel.clear();updateDbSelCount();renderFoodDb();}
@@ -2960,15 +3099,6 @@ function dbSelectAll(checked){
   updateDbSelCount();renderFoodDb();
 }
 function updateDbSelCount(){document.getElementById('dbSelCount').textContent=dbMultiSel.size+' selected';}
-function exportDbSelected(){
-  const items=[...dbMultiSel].map(i=>foodLib[i]).filter(Boolean);
-  if(!items.length){toast('No items selected','err');return;}
-  const tsv=['Food Item\tServing\tUnit\tCalories\tProtein\tFat\tCarbs\tFiber',
-    ...items.map(f=>`${f.name}\t${f.serving}\t${f.unit}\t${f.kcal}\t${f.protein}\t${f.fat}\t${f.carbs}\t${f.fiber}`)
-  ].join('\n');
-  downloadText(tsv,'nutrilog_foods_export.tsv','text/tab-separated-values');
-  toast(items.length+' items exported','ok');
-}
 function deleteDbSelected(){
   if(!dbMultiSel.size){toast('No items selected','err');return;}
   showConf('Delete '+dbMultiSel.size+' items?','This cannot be undone.','Delete',()=>{
@@ -4342,50 +4472,77 @@ async function saveTemplates(){
 }
 
 function switchFdTab(tab){
+  fdTab=tab;
   ['library','templates','recipes'].forEach(t=>{
     const panel=document.getElementById('fdPanel-'+t);
-    if(panel)panel.style.display=t===tab?'block':'none';
-    const btn=document.getElementById('fdTab-'+t);
-    if(!btn)return;
-    if(t===tab){btn.style.background='var(--accent)';btn.style.color='#fff';btn.style.fontWeight='600';}
-    else{btn.style.background='transparent';btn.style.color='var(--text2)';btn.style.fontWeight='500';}
+    if(panel)panel.style.display=t===tab?'':'none';
+    document.getElementById('fdTab-'+t)?.classList.toggle('on',t===tab);
   });
+  const [ph,add]=FD_TAB_TEXT[tab];
+  const s=document.getElementById('dbSearch');if(s){s.placeholder=ph;s.value=fdQuery[tab];}
+  const l=document.getElementById('fdAddLabel');if(l)l.textContent=add;
+  if(tab==='library')renderFoodDb();
   if(tab==='templates')renderTplList();
   if(tab==='recipes')renderRecipes();
+}
+function fdSearchInput(){
+  fdQuery[fdTab]=document.getElementById('dbSearch')?.value||'';
+  if(fdTab==='library')renderFoodDbD();
+  else if(fdTab==='templates')renderTplList();
+  else renderRecipes();
+}
+function fdAdd(){
+  if(fdTab==='templates')openTplCreate();
+  else if(fdTab==='recipes')openRecipeEditor(null);
+  else openDbAdd();
+}
+function fdTotsHtml(t){
+  return `<div class="tp-tots">
+    <span class="k"><b>${Math.round(t.kcal).toLocaleString('en-US')}</b> kcal</span>
+    <span class="p"><b>${Math.round(t.protein)}</b> P</span>
+    <span class="c"><b>${Math.round(t.carbs)}</b> C</span>
+    <span class="f"><b>${Math.round(t.fat)}</b> F</span>
+    <span class="fi"><b>${Math.round(t.fiber)}</b> Fi</span>
+  </div>`;
+}
+function fdEmpty(title,text,btn,fn){
+  return `<div class="df-empty"><b>${title}</b><span>${text}</span><button class="btn btn-accent" onclick="${fn}">${btn}</button></div>`;
 }
 
 function renderTplList(){
   const container=document.getElementById('tplList');
   if(!container)return;
-  const ids=Object.keys(mealTemplates);
+  fdCounts();
+  const ids=getOrderedTplIds();
   if(!ids.length){
-    container.innerHTML=`<div style="text-align:center;padding:48px 20px;color:var(--text3);">
-      <div style="font-size:36px;margin-bottom:12px;">🍱</div>
-      <div style="font-size:14px;font-weight:600;margin-bottom:6px;">No templates yet</div>
-      <div style="font-size:12px;">Create your first meal prep template to quickly apply recurring meals.</div>
-    </div>`;
+    container.innerHTML=fdEmpty('No templates yet','Save the foods you often log together, then add them to a day in one click.','New template','openTplCreate()');
     return;
   }
-  container.innerHTML=ids.map(id=>{
+  const q=fdQuery.templates.trim().toLowerCase();
+  const shown=ids.filter(id=>{const t=mealTemplates[id];return !q||t.name.toLowerCase().includes(q)||t.meals.some(m=>String(m.name||'').toLowerCase().includes(q));});
+  if(!shown.length){container.innerHTML=`<div class="df-none">No templates match "${esc(fdQuery.templates.trim())}"</div>`;return;}
+  container.innerHTML=shown.map(id=>{
     const t=mealTemplates[id];
     const tot=t.meals.reduce((a,m)=>({kcal:a.kcal+(+m.kcal||0),protein:a.protein+(+m.protein||0),fat:a.fat+(+m.fat||0),carbs:a.carbs+(+m.carbs||0),fiber:a.fiber+(+m.fiber||0)}),{kcal:0,protein:0,fat:0,carbs:0,fiber:0});
-    return `<div class="tcard" style="padding:14px 18px;margin-bottom:10px;">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="flex:1;min-width:200px;">
-          <div style="font-size:14px;font-weight:600;margin-bottom:4px;">${esc(t.name)}</div>
-          <div style="font-size:11px;color:var(--text3);">${t.meals.length} meal${t.meals.length!==1?'s':''} · ${Math.round(tot.kcal)} kcal · ${Math.round(tot.protein)}g P · ${Math.round(tot.fat)}g F · ${Math.round(tot.carbs)}g C · ${Math.round(tot.fiber)}g Fi</div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-accent" onclick="openTplApply('${id}')" style="height:30px;font-size:11px;padding:0 12px;">▶ Apply</button>
-          <button class="btn btn-ghost" onclick="openTplEdit('${id}')" style="height:30px;font-size:11px;padding:0 10px;">Edit</button>
-          <button class="btn btn-ghost" onclick="duplicateTpl('${id}')" style="height:30px;font-size:11px;padding:0 10px;">Duplicate</button>
-          <button class="btn btn-ghost danger" onclick="deleteTpl('${id}')" style="height:30px;font-size:11px;padding:0 10px;">Delete</button>
-        </div>
+    const rows=t.meals.map((m,i)=>({m,i,c:FD_CATS.includes(m.cat||m.category)?(m.cat||m.category):'snack'}))
+      .sort((a,b)=>FD_CATS.indexOf(a.c)-FD_CATS.indexOf(b.c)||(a.m.time||'').localeCompare(b.m.time||'')||a.i-b.i);
+    return `<article class="df-card">
+      <div class="dc-head"><h3>${esc(t.name)}</h3><span>${t.meals.length} food${t.meals.length!==1?'s':''}</span></div>
+      ${fdTotsHtml(tot)}
+      <div class="tp-list">${rows.map(({m,c})=>`
+        <div class="tp-row">
+          <span class="tp-cat ${c}">${c[0].toUpperCase()+c.slice(1)}${m.time?' · '+esc(m.time):''}</span>
+          <span class="tp-food">${esc(m.name)}<small>${esc(`${m.serving??''} ${m.unit||''}`.trim())}</small></span>
+          <span class="tp-kcal">${Math.round(+m.kcal||0)}</span>
+        </div>`).join('')}
       </div>
-      <div style="margin-top:10px;display:flex;flex-direction:column;gap:3px;">
-        ${t.meals.map(m=>`<div style="font-size:11px;color:var(--text2);padding:4px 8px;background:var(--bg3);border-radius:6px;">${esc(m.name)} · ${m.serving} ${esc(m.unit||'')} · ${m.kcal} kcal</div>`).join('')}
+      <div class="dc-acts">
+        <button class="dc-main" onclick="openTplApply('${id}')">Apply…</button>
+        <button onclick="openTplEdit('${id}')">Edit</button>
+        <button onclick="duplicateTpl('${id}')">Duplicate</button>
+        <button class="danger" onclick="deleteTpl('${id}')">Delete</button>
       </div>
-    </div>`;
+    </article>`;
   }).join('');
 }
 
@@ -4399,6 +4556,7 @@ function getOrderedTplIds(){
 
 function renderQuickTemplates(){
   window.v3RenderToday?.(); // the Log food panel lists the templates too
+  if(fdTab==='templates'&&document.getElementById('page-foods')?.classList.contains('active'))renderTplList();
   const w=document.getElementById('quickTplWidget');
   const list=document.getElementById('quickTplList');
   if(!w||!list)return;

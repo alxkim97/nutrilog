@@ -2,16 +2,7 @@
    it used to load are bundled instead, so the app looks the same offline. */
 
 /* ── FOOD TYPE BADGES ── */
-.db-type-badge { font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;padding:1px 5px;border-radius:20px;display:inline-flex;align-items:center;gap:2px;margin-left:5px;vertical-align:middle; }
-.db-type-badge.packaged { background:rgba(96,165,250,.18);color:var(--blue); }
-.db-type-badge.whole    { background:rgba(74,222,128,.18);color:var(--green); }
-.db-type-badge.recipe   { background:rgba(251,146,60,.18);color:var(--orange); }
-.db-type-badge.restaurant { background:rgba(253,224,71,.18);color:var(--yellow); }
 /* ── FOOD TYPE FILTER ── */
-.db-type-filters { display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px;align-items:center; }
-.dtf-btn { font-size:11px;font-family:var(--fb);padding:3px 10px;border:1px solid var(--border);border-radius:20px;background:transparent;color:var(--text3);cursor:pointer;transition:.15s;white-space:nowrap; }
-.dtf-btn:hover { border-color:var(--border2);color:var(--text2); }
-.dtf-btn.active { background:var(--accent-dim);border-color:var(--accent);color:var(--accent); }
 /* ── DB TYPE SELECT (bulk + modal) ── */
 select.db-type-sel { background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:var(--fb);font-size:12px;border-radius:8px;padding:7px 10px;outline:none;width:100%;cursor:pointer; }
 select.db-type-sel:focus { border-color:var(--accent); }
@@ -511,7 +502,6 @@ tbody tr:hover .row-acts { opacity:1; }
 .modal-ftr { display:flex; gap:8px; justify-content:flex-end; padding:12px 22px 18px; border-top:1px solid var(--border); position:sticky; bottom:0; background:var(--bg2); z-index:2; }
 
 /* ── Food DB variant tag ── */
-.db-variant-tag { display:inline-block; font-size:11px; color:var(--text3); background:var(--bg3); border:1px solid var(--border); border-radius:4px; padding:1px 5px; margin-top:2px; font-family:var(--fm); }
 
 /* ── Nutrition Insights ── */
 .insight-card { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; background:var(--bg3); border-radius:8px; border-left:3px solid var(--accent); }
@@ -772,14 +762,6 @@ tbody tr:hover .row-acts { opacity:1; }
 .hist-detail { display:flex; flex-direction:column; gap:14px; }
 
 /* ── FOOD DB ── */
-.db-toolbar { display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
-.db-search {
-  flex:1; min-width:160px; background:var(--bg2); border:1px solid var(--border); color:var(--text);
-  font-family:var(--fb); font-size:13px; border-radius:8px; padding:8px 12px; outline:none;
-  transition:border-color var(--tr);
-}
-.db-search:focus { border-color:var(--accent); }
-.db-search::placeholder { color:var(--text3); }
 
 /* ── SETTINGS ── */
 .settings-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
@@ -1029,11 +1011,6 @@ tbody tr:hover .row-acts { opacity:1; }
 .record-date{font-size:.6rem;color:var(--text3);font-family:var(--fm);}
 
 /* ── Food Macro Filter ── */
-.db-macro-filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--bg3);border-radius:8px;border:1px solid var(--border);margin-bottom:12px;}
-.db-macro-filter label{font-size:11px;color:var(--text2);white-space:nowrap;}
-.db-macro-filter input{width:58px;background:var(--bg2);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:var(--fm);font-size:11px;padding:3px 6px;outline:none;}
-.db-macro-filter input:focus{border-color:var(--accent);}
-.db-flt-group{display:flex;align-items:center;gap:4px;}
 .achievement-progress{margin-top:5px;font-size:.6rem;color:var(--accent);font-family:var(--fm);}
 
 /* ── Simple Mode ── */

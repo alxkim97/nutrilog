@@ -1,4 +1,10 @@
-# NutriLog — handoff (updated 2026-12-07, photo inbox on desktop built)
+# NutriLog — handoff (updated 2026-12-07, v2.29.0 Foods page live)
+
+## Phase 3d desktop Foods SHIPPED as v2.29.0 on 2026-12-07. Next: Phase 4 (Claude activity: one card per session) or restyle the legacy dialogs
+- shell.html `#page-foods` → `.desk-foods`: one bar (tabs Foods/Templates/Recipes with counts, one search box + add button that follow the open tab: `fdTab`, `fdQuery`, `fdSearchInput`, `fdAdd`, `fdCounts` in legacy-app.js). Foods tab = `.df-lib`: type chips with counts, macro filter pills (Clear shows only when one is set), table (click a header to sort: desc → asc → library order; `dbSort`), "Logged" column = times in history (`dbUseMap`, not `_uses`); row click shows the food on the right (`dbPick` by id/name), double-click = edit. Right panel `#dbDetail` (`renderDbDetail`): Thai/English nutrition label (per serving / per 100 g|ml toggle for g/ml foods), times logged, last logged, protein per 100 kcal, P/C/F share bar, Edit / Delete. Per-row edit/delete buttons removed (they're in the panel).
+- Templates / Recipes tabs: card grids (`.df-card`), legacy Apply/Edit/Duplicate/Delete and Log/Edit/Delete unchanged. Dialogs (food edit, recipe builder, template editor/apply, merge) still the legacy ones.
+- State lets/consts for the page live next to `dbMultiMode` (TDZ safety). Fixed on the way: `.tp-cat.dinner` text was `--cat-d-ink` (white on light): now `--cat-d-bg` (also fixes the Today template hover card).
+- Preview: `/preview-desktop.html?page=foods` now has 31 realistic foods with types + 2 recipes (`&fewfoods`, `&norecipes`). Close the check-in popup in screenshot jobs by removing `.open` from `.overlay`/`.conf-overlay` (closeCheckin isn't a window global).
 
 ## Photos hover/pages + sidebar tweaks BUILT 2026-12-07, SHIPPED as v2.28.0
 - photos.js: 12 per page (‹ Newer · Page N of M · Older ›, resets on filter / reopening), hover card on a photo (`.ph-peek`, reuses `.tpl-peek`: logged foods + totals, or note / "Nothing logged"). v3.css: Settings + Claude activity pushed to the sidebar bottom (`#nav-settings { margin-top: auto }`). Version label reads "vX · Alex Kim" (legacy-app.js, two places). Preview `&many` = 25 photos. 34/34 tests, build OK, screenshots checked.
