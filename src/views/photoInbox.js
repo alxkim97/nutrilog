@@ -6,8 +6,8 @@ import { photoTime, compressPhoto, uploadPhoto, updatePhoto, deletePhoto } from 
 import { renderQuickAdd } from './quickAdd.js'
 import { guessCategory } from '../categories.js'
 
-const SOURCE_LABEL = { exif: 'from photo', file: 'from file date', upload: 'upload time', manual: 'set by you' }
-const STATUS_LABEL = { pending: 'Waiting', logged: 'Logged', dismissed: 'Dismissed' }
+export const SOURCE_LABEL = { exif: 'from photo', file: 'from file date', upload: 'upload time', manual: 'set by you' }
+export const STATUS_LABEL = { pending: 'Waiting', logged: 'Logged', dismissed: 'Dismissed' }
 
 const pad = n => String(n).padStart(2, '0')
 const toLocalInput = d => `${todayStr(d)}T${nowTime(d)}`
@@ -47,7 +47,7 @@ export function bindPhotoInbox(container, { profile, photos, entriesById, foodLi
 
 /* ── picking + uploading ── */
 
-function pickPhotos(profile, onChanged) {
+export function pickPhotos(profile, onChanged) {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/*'

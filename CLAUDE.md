@@ -1,4 +1,19 @@
-# NutriLog — handoff (updated 2026-12-06)
+# NutriLog — handoff (updated 2026-12-07, photo inbox on desktop built)
+
+## Desktop Photo inbox BUILT 2026-12-07, SHIPPED as v2.27.0. Next after that: 3d Foods
+- New sidebar page **Photos** (after History; pill = photos waiting). `src/desktop/photos.js` (mounted from mount.js `mountPhotosPage`): bar ("N waiting for Claude", All/Waiting/Logged/Dismissed filter, Add photos = the phone's `pickPhotos` upload sheet), cards grouped by day taken (4:3 thumb, status, time + source, note, logged entries + kcal, days kept). Click → large viewer (`.ph-viewer`, image left, panel right): time + note edit (Save enabled when changed), Dismiss/Restore, Delete (confirm), ← → / Esc, each logged entry opens that day in History (`v3HistPick`). Styles `.desk-photos` / `.ph-viewer` at the end of v3.css.
+- Logging food from a photo is NOT on desktop (the phone's log sheet writes rows straight to Supabase, bypassing the desktop store's unsaved edits); the viewer says so.
+- Data: `photoApi` wraps src/photos.js (fetch, update, delete, realtime, purge expired on open); reload on window focus (15 s throttle); profile switch → `window.v3PhotosProfileChanged`. Entries for "Logged as" come from legacy `v3HistState().days`. photoInbox.js now exports `pickPhotos`, `SOURCE_LABEL`, `STATUS_LABEL`; icons.js got `chevronLeft`.
+- Preview: `/preview-desktop.html?page=photos` (+`&viewer`, `&empty`, `&dark`), drawn sample photos, edits in memory. Screenshots checked: light/dark grid + viewer, empty, next/arrow keys, dismiss, delete confirm on top, note save, jump to History. 34/34 tests, build OK.
+- Offscreen screenshot tool used this time: scratchpad `shot/` (main.js + package.json + jobs.json, `JOB=n`).
+
+## v2.26.1 SHIPPED 2026-12-07 (2c9d2cf): template hover card on desktop Today
+- v3.js `tplPeek`: hovering a Log-panel template shows foods + totals, Edit (legacy `openTplEdit`) and Add to today; `.tpl-peek`/`.tp-*` in v3.css. Template tile signature now includes meal details so edits redraw. Editor time inputs widened to 108px. Release published (3 assets).
+
+## Meal planning + photo logging (2026-12-07, via helper)
+- User's rules for ideal-day plans: at most ONE Meiji a day, NO psyllium husk, NO banana of any kind, not the "Rice with chicken breast, broccoli & tomatoes" box. They liked days A and D (D lunch = Blend 400 g + rice 200 g + orange). Targets used: 2,400-2,700 kcal, P 160, F 56-98, Fi >= 25, sat fat ~20 g. Offered to save as templates; not asked for yet.
+- Logged 7 Dec breakfast from 5 inbox photos; added foods "Aro Liquid Pasteurized Egg White (2 L)" (USDA values, label panel not seen) and "Sunshine Dairy High Protein Malt Chocolate (340 mL)" (from label). Open: any oil on the scrambled whites? Did they drink the red/yellow carton in the breakfast photo? The 5 Dec photo is a shop receipt: user dismisses it.
+- Preview screenshots: offscreen Electron tool = folder with main.js + package.json + jobs.json, run `JOB=n ./node_modules/electron/dist/electron.exe <dir>`; copy from an earlier scratchpad if present.
 
 ## Phase 3c desktop History SHIPPED as v2.26.0 on 2026-12-07. Next: 3d Foods
 - Layout (shell.html `#page-history` → `.desk-hist`): left `#v3HistCal` (v3.js `renderHistCal`: search + the phone's 5-week calendar, bigger cells with kcal, ‹ › 5 weeks, "Back to this week", pending days dashed orange, picking a search result jumps the calendar to that day) + Select days bar; right `#histDetail` = legacy `renderHistDetail` restyled (title + count, Copy to… / Save as template / Add entry, phone totals tiles via `window.v3HistTotals`, dq line, Day note, `.dt-log` table with edit/delete).

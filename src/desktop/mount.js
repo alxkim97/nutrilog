@@ -14,6 +14,7 @@ import { NutriCloud } from './cloudStore.js'
 import { escapeHtml } from '../helpers.js'
 import { createClaudeBanner, renderClaudeLog } from '../claudeAccess.js'
 import { mountV3 } from './v3.js'
+import { mountPhotosPage, photosProfileChanged } from './photos.js'
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -84,6 +85,8 @@ export async function mountDesktop() {
   await loadScript(legacyAppUrl)
   mountClaudeBanner(banner)
   mountClaudeLogPage()
+  window.v3PhotosProfileChanged = photosProfileChanged
+  mountPhotosPage()
 }
 
 const desktopToast = msg => window.toast?.(msg)

@@ -221,7 +221,7 @@ async function switchProfile(id){
     const todayNav=document.getElementById('nav-today');
     if(todayNav)showPage('today',todayNav);
     buildRings();buildSidebarRows();render();
-    window.v3SettingsChanged?.();
+    window.v3SettingsChanged?.();window.v3PhotosProfileChanged?.();
     renderStatsDashboard();
     renderQuickTemplates();renderRecentMeals();renderTplSuggestion();renderPendingWidget();
     toast('Switched to '+name,'ok');
